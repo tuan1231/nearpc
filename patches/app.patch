@@ -1,0 +1,324 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index a1a3db3..b5dd2b6 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -274,8 +274,8 @@ fsevent = { git = "https://github.com/rustdesk-org/fsevent-rust", rev = "c491027
+ 
+ [package.metadata.winres]
+ LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."
+-ProductName = "RustDesk"
+-FileDescription = "RustDesk Remote Desktop"
++ProductName = "NearPC"
++FileDescription = "NearPC Remote Desktop"
+ OriginalFilename = "rustdesk.exe"
+ 
+ [target.'cfg(target_os="windows")'.build-dependencies]
+diff --git a/flutter/lib/consts.dart b/flutter/lib/consts.dart
+index 004c5e0..62ea3db 100644
+--- a/flutter/lib/consts.dart
++++ b/flutter/lib/consts.dart
+@@ -307,8 +307,8 @@ const double kDesktopFileTransferRowHeight = 30.0;
+ const double kDesktopFileTransferHeaderHeight = 25.0;
+ 
+ const double kMinFps = 5;
+-const double kDefaultFps = 30;
+-const double kMaxFps = 120;
++const double kDefaultFps = 144;
++const double kMaxFps = 240;
+ 
+ const double kMinQuality = 10;
+ const double kDefaultQuality = 50;
+diff --git a/flutter/lib/desktop/pages/desktop_setting_page.dart b/flutter/lib/desktop/pages/desktop_setting_page.dart
+index 724c470..4bdf2d0 100644
+--- a/flutter/lib/desktop/pages/desktop_setting_page.dart
++++ b/flutter/lib/desktop/pages/desktop_setting_page.dart
+@@ -2668,18 +2668,10 @@ class _AboutState extends State<_About> {
+                       .marginSymmetric(vertical: 4.0)),
+               InkWell(
+                   onTap: () {
+-                    launchUrlString('https://rustdesk.com/privacy.html');
++                    launchUrlString('https://github.com/rustdesk/rustdesk');
+                   },
+                   child: Text(
+-                    translate('Privacy Statement'),
+-                    style: linkStyle,
+-                  ).marginSymmetric(vertical: 4.0)),
+-              InkWell(
+-                  onTap: () {
+-                    launchUrlString('https://rustdesk.com');
+-                  },
+-                  child: Text(
+-                    translate('Website'),
++                    'Based on RustDesk (AGPL-3.0)',
+                     style: linkStyle,
+                   ).marginSymmetric(vertical: 4.0)),
+               Container(
+diff --git a/flutter/lib/desktop/pages/install_page.dart b/flutter/lib/desktop/pages/install_page.dart
+index 58ff028..e261ecf 100644
+--- a/flutter/lib/desktop/pages/install_page.dart
++++ b/flutter/lib/desktop/pages/install_page.dart
+@@ -233,9 +233,9 @@ class _InstallPageBodyState extends State<_InstallPageBody>
+                           InkWell(
+                             hoverColor: Colors.transparent,
+                             onTap: () => launchUrlString(
+-                                'https://rustdesk.com/privacy.html'),
++                                'https://github.com/rustdesk/rustdesk/blob/master/LICENCE'),
+                             child: Tooltip(
+-                              message: 'https://rustdesk.com/privacy.html',
++                              message: 'https://github.com/rustdesk/rustdesk/blob/master/LICENCE',
+                               child: Row(children: [
+                                 Icon(Icons.launch_outlined, size: 16)
+                                     .marginOnly(right: 5),
+diff --git a/flutter/windows/runner/Runner.rc b/flutter/windows/runner/Runner.rc
+index 88d1854..592aca6 100644
+--- a/flutter/windows/runner/Runner.rc
++++ b/flutter/windows/runner/Runner.rc
+@@ -90,12 +90,12 @@ BEGIN
+         BLOCK "040904e4"
+         BEGIN
+             VALUE "CompanyName", "Purslane Tech Pte. Ltd." "\0"
+-            VALUE "FileDescription", "RustDesk Remote Desktop" "\0"
++            VALUE "FileDescription", "NearPC Remote Desktop" "\0"
+             VALUE "FileVersion", VERSION_AS_STRING "\0"
+             VALUE "InternalName", "rustdesk" "\0"
+             VALUE "LegalCopyright", "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved." "\0"
+             VALUE "OriginalFilename", "rustdesk.exe" "\0"
+-            VALUE "ProductName", "RustDesk" "\0"
++            VALUE "ProductName", "NearPC" "\0"
+             VALUE "ProductVersion", VERSION_AS_STRING "\0"
+         END
+     END
+diff --git a/flutter/windows/runner/main.cpp b/flutter/windows/runner/main.cpp
+index 4ac6b99..0a0705f 100644
+--- a/flutter/windows/runner/main.cpp
++++ b/flutter/windows/runner/main.cpp
+@@ -84,7 +84,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
+         command_line_arguments.end());
+   }
+ 
+-  std::wstring app_name = L"RustDesk";
++  std::wstring app_name = L"NearPC";
+   FUNC_RUSTDESK_GET_APP_NAME get_rustdesk_app_name = (FUNC_RUSTDESK_GET_APP_NAME)GetProcAddress(hInstance, "get_rustdesk_app_name");
+   if (get_rustdesk_app_name) {
+     wchar_t app_name_buffer[512] = {0};
+diff --git a/libs/portable/Cargo.toml b/libs/portable/Cargo.toml
+index 0127e0d..51ab5a9 100644
+--- a/libs/portable/Cargo.toml
++++ b/libs/portable/Cargo.toml
+@@ -28,9 +28,9 @@ native-windows-gui = {version = "1.0", default-features = false, features = ["an
+ 
+ [package.metadata.winres]
+ LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."
+-ProductName = "RustDesk"
++ProductName = "NearPC"
+ OriginalFilename = "rustdesk.exe"
+-FileDescription = "RustDesk Remote Desktop"
++FileDescription = "NearPC Remote Desktop"
+ #ProductVersion = ""
+ 
+ [target.'cfg(target_os="windows")'.build-dependencies]
+diff --git a/src/client.rs b/src/client.rs
+index 833cc57..72e44f2 100644
+--- a/src/client.rs
++++ b/src/client.rs
+@@ -112,6 +112,8 @@ pub const SEC30: Duration = Duration::from_secs(30);
+ // Empirical restart reconnect grace window.
+ const RESTART_REMOTE_DEVICE_GRACE: Duration = Duration::from_secs(5 * 60);
+ pub const VIDEO_QUEUE_SIZE: usize = 120;
++pub const DEFAULT_CUSTOM_FPS: usize = 144;
++pub const MAX_CUSTOM_FPS: usize = 240;
+ const MAX_DECODE_FAIL_COUNTER: usize = 3;
+ 
+ pub const LOGIN_MSG_PASSWORD_EMPTY: &str = "Empty Password";
+@@ -3408,15 +3410,19 @@ impl LoginConfigHandler {
+                 quality
+             };
+             msg.custom_image_quality = quality << 8;
+-            #[cfg(feature = "flutter")]
+-            if let Some(custom_fps) = self.options.get("custom-fps") {
+-                let mut custom_fps = custom_fps.parse().unwrap_or(30);
+-                if !allow_more && custom_fps > 30 {
+-                    custom_fps = 30;
+-                }
+-                msg.custom_fps = custom_fps;
+-                *self.custom_fps.lock().unwrap() = Some(custom_fps as _);
+-            }
++        }
++        // The frame rate applies to every quality preset, not only to "custom".
++        #[cfg(feature = "flutter")]
++        {
++            let custom_fps = self
++                .options
++                .get("custom-fps")
++                .and_then(|v| v.parse::<f64>().ok())
++                .map(|v| v as usize)
++                .filter(|v| (5..=MAX_CUSTOM_FPS).contains(v))
++                .unwrap_or(DEFAULT_CUSTOM_FPS);
++            msg.custom_fps = custom_fps as _;
++            *self.custom_fps.lock().unwrap() = Some(custom_fps);
+         }
+         let view_only = self.get_toggle_option("view-only");
+         if view_only {
+diff --git a/src/client/io_loop.rs b/src/client/io_loop.rs
+index f0f5d1a..432de7f 100644
+--- a/src/client/io_loop.rs
++++ b/src/client/io_loop.rs
+@@ -1621,9 +1621,9 @@ impl<T: InvokeUiSession> Remote<T> {
+         });
+         let custom_fps = self.handler.lc.read().unwrap().custom_fps.clone();
+         let custom_fps = custom_fps.lock().unwrap().clone();
+-        let mut custom_fps = custom_fps.unwrap_or(30);
+-        if custom_fps < 5 || custom_fps > 120 {
+-            custom_fps = 30;
++        let mut custom_fps = custom_fps.unwrap_or(client::DEFAULT_CUSTOM_FPS);
++        if custom_fps < 5 || custom_fps > client::MAX_CUSTOM_FPS {
++            custom_fps = client::DEFAULT_CUSTOM_FPS;
+         }
+         let inactive_threshold = 15;
+         let max_queue_len = self
+diff --git a/src/common.rs b/src/common.rs
+index 57f4106..328688b 100644
+--- a/src/common.rs
++++ b/src/common.rs
+@@ -1317,7 +1317,8 @@ fn get_api_server_(api: String, custom: String) -> String {
+             return format!("http://{}", s);
+         }
+     }
+-    "https://admin.rustdesk.com".to_owned()
++    // No account server: never send this app's data to the upstream one.
++    "".to_owned()
+ }
+ 
+ #[inline]
+@@ -2484,7 +2485,9 @@ pub fn create_symmetric_key_msg(their_pk_b: [u8; 32]) -> (Bytes, Bytes, secretbo
+ 
+ #[inline]
+ pub fn using_public_server() -> bool {
+-    crate::get_custom_rendezvous_server(get_option("custom-rendezvous-server")).is_empty()
++    // The built-in server is our own, so the limits meant for the shared public one do not apply.
++    is_public(config::RENDEZVOUS_SERVERS[0])
++        && crate::get_custom_rendezvous_server(get_option("custom-rendezvous-server")).is_empty()
+ }
+ 
+ pub struct ThrottledInterval {
+diff --git a/src/lang/vi.rs b/src/lang/vi.rs
+index 9368589..e8eb24f 100644
+--- a/src/lang/vi.rs
++++ b/src/lang/vi.rs
+@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
+         ("2FA code must be 6 digits.", "Mã 2FA phải có 6 chữ số."),
+         ("Multiple Windows sessions found", "Tìm thấy nhiều phiên Windows"),
+         ("Please select the session you want to connect to", "Chọn phiên bạn muốn kết nối"),
+-        ("powered_by_me", "Cung cấp bởi tôi"),
++        ("powered_by_me", "Dựa trên RustDesk"),
+         ("outgoing_only_desk_tip", "Chỉ cho phép kết nối đi."),
+         ("preset_password_warning", "Cảnh báo mật khẩu thiết lập sẵn"),
+         ("Security Alert", "Cảnh báo bảo mật"),
+diff --git a/src/server/video_qos.rs b/src/server/video_qos.rs
+index 96ffa63..50d9ffd 100644
+--- a/src/server/video_qos.rs
++++ b/src/server/video_qos.rs
+@@ -50,7 +50,7 @@ delay:
+ // Constants
+ pub const FPS: u32 = 30;
+ pub const MIN_FPS: u32 = 1;
+-pub const MAX_FPS: u32 = 120;
++pub const MAX_FPS: u32 = 240;
+ pub const INIT_FPS: u32 = 15;
+ const MIN_AUTO_FPS: u32 = 5;
+ 
+diff --git a/src/server/video_service.rs b/src/server/video_service.rs
+index 5801dd9..64a33e5 100644
+--- a/src/server/video_service.rs
++++ b/src/server/video_service.rs
+@@ -69,6 +69,8 @@ mod static_refresh;
+ #[cfg(windows)]
+ const DXGI_RECOVERY_LIMIT: usize = 3;
+ #[cfg(windows)]
++const GDI_FALLBACK_MIN_WAIT: Duration = Duration::from_millis(200);
++#[cfg(windows)]
+ const DXGI_RECOVERY_WINDOW: Duration = Duration::from_secs(10);
+ #[cfg(windows)]
+ const DXGI_RECOVERY_FRAME_GRACE: Duration = Duration::from_secs(2);
+@@ -717,6 +719,7 @@ fn run(vs: VideoService) -> ResultType<()> {
+     let mut frame_controller = VideoFrameController::new(display_idx);
+ 
+     let start = time::Instant::now();
++    let mut pacer = FramePacer::new(start);
+     let mut last_check_displays = time::Instant::now();
+     #[cfg(windows)]
+     let mut try_gdi = 1;
+@@ -910,7 +913,9 @@ fn run(vs: VideoService) -> ResultType<()> {
+                     .unwrap_or(true)
+                 {
+                     if try_gdi > 0 && !c.is_gdi() {
+-                        if try_gdi > 3 {
++                        // At a high frame rate four empty polls take only ~30 ms, which a still
++                        // screen easily produces, and GDI capture cannot keep up with 144 FPS.
++                        if try_gdi > 3 && start.elapsed() >= GDI_FALLBACK_MIN_WAIT {
+                             c.set_gdi();
+                             try_gdi = 0;
+                             log::info!("No image, fall back to gdi");
+@@ -1028,14 +1033,41 @@ fn run(vs: VideoService) -> ResultType<()> {
+         let elapsed = now.elapsed();
+         // may need to enable frame(timeout)
+         log::trace!("{:?} {:?}", time::Instant::now(), elapsed);
+-        if elapsed < spf {
+-            std::thread::sleep(spf - elapsed);
++        if let Some(wait) = pacer.next_wait(Instant::now(), spf) {
++            std::thread::sleep(wait);
+         }
+     }
+ 
+     Ok(())
+ }
+ 
++/// Paces the capture loop against absolute deadlines. Sleeping "the rest of the frame" adds the
++/// sleep's own overshoot to every frame, which costs 10+ FPS once a frame lasts under 7 ms.
++struct FramePacer {
++    deadline: Instant,
++}
++
++impl FramePacer {
++    fn new(now: Instant) -> Self {
++        Self { deadline: now }
++    }
++
++    /// Time to sleep before the next frame, or None when the loop is already late.
++    fn next_wait(&mut self, now: Instant, spf: Duration) -> Option<Duration> {
++        self.deadline += spf;
++        // The frame rate changed or the loop fell behind: never sleep longer than a frame,
++        // and make up at most one frame instead of sending a burst.
++        self.deadline = self.deadline.min(now + spf);
++        if self.deadline <= now {
++            if now.duration_since(self.deadline) > spf {
++                self.deadline = now;
++            }
++            return None;
++        }
++        Some(self.deadline - now)
++    }
++}
++
+ struct Raii {
+     display_idx: usize,
+     name: String,
+diff --git a/src/ui_session_interface.rs b/src/ui_session_interface.rs
+index d9146f2..b5def01 100644
+--- a/src/ui_session_interface.rs
++++ b/src/ui_session_interface.rs
+@@ -497,14 +497,6 @@ impl<T: InvokeUiSession> Session<T> {
+         if let Some(msg) = msg {
+             self.send(Data::Message(msg));
+         }
+-        if value != "custom" {
+-            let custom_fps = *self.lc.read().unwrap().custom_fps.lock().unwrap();
+-            if custom_fps.unwrap_or(30) != 30 {
+-                // non custom quality use 30 fps
+-                let msg = self.lc.write().unwrap().set_custom_fps(30, false);
+-                self.send(Data::Message(msg));
+-            }
+-        }
+     }
+ 
+     pub fn save_trackpad_speed(&self, trackpad_speed: i32) {
