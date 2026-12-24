@@ -117,6 +117,181 @@ index 0127e0d..51ab5a9 100644
  #ProductVersion = ""
  
  [target.'cfg(target_os="windows")'.build-dependencies]
+diff --git a/libs/scrap/src/common/dxgi.rs b/libs/scrap/src/common/dxgi.rs
+index eabfc06..023250a 100644
+--- a/libs/scrap/src/common/dxgi.rs
++++ b/libs/scrap/src/common/dxgi.rs
+@@ -65,6 +65,11 @@ impl TraitCapturer for Capturer {
+         self.inner.set_gdi()
+     }
+ 
++    fn release_frame(&mut self) {
++        // Losing access shows up again, and is handled, when the next frame is acquired.
++        self.inner.release_frame().ok();
++    }
++
+     #[cfg(feature = "vram")]
+     fn device(&self) -> AdapterDevice {
+         self.inner.device()
+diff --git a/libs/scrap/src/common/mod.rs b/libs/scrap/src/common/mod.rs
+index 1670020..0dc665d 100644
+--- a/libs/scrap/src/common/mod.rs
++++ b/libs/scrap/src/common/mod.rs
+@@ -139,6 +139,11 @@ pub trait TraitCapturer {
+     #[cfg(windows)]
+     fn set_gdi(&mut self) -> bool;
+ 
++    /// Hands the captured frame back once it is encoded, so that the next one can form
++    /// while the caller waits.
++    #[cfg(windows)]
++    fn release_frame(&mut self) {}
++
+     #[cfg(feature = "vram")]
+     fn device(&self) -> AdapterDevice;
+ 
+diff --git a/libs/scrap/src/dxgi/mod.rs b/libs/scrap/src/dxgi/mod.rs
+index b9afb41..020815b 100644
+--- a/libs/scrap/src/dxgi/mod.rs
++++ b/libs/scrap/src/dxgi/mod.rs
+@@ -58,6 +58,7 @@ pub struct Capturer {
+     fastlane: bool,
+     surface: ComPtr<IDXGISurface>,
+     texture: ComPtr<ID3D11Texture2D>,
++    own_texture: ComPtr<ID3D11Texture2D>, // see detach_texture
+     width: usize,
+     height: usize,
+     rotated: Vec<u8>,
+@@ -176,6 +177,7 @@ impl Capturer {
+                 && desc.ModeDesc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT,
+             surface: ComPtr(ptr::null_mut()),
+             texture: ComPtr(ptr::null_mut()),
++            own_texture: ComPtr(ptr::null_mut()),
+             width: display.width() as usize,
+             height: display.height() as usize,
+             display,
+@@ -455,21 +457,40 @@ impl Capturer {
+         Ok(())
+     }
+ 
++    /// Waits up to `timeout` ms for a new desktop image. A pointer that only moved also ends
++    /// the wait in DXGI. Giving up on it would cost the caller the image due in this interval,
++    /// so go on waiting for the rest of the time.
++    unsafe fn acquire_image(
++        &mut self,
++        timeout: UINT,
++        is_new: fn(&DXGI_OUTDUPL_FRAME_INFO) -> bool,
++    ) -> io::Result<ComPtr<IDXGIResource>> {
++        let start = std::time::Instant::now();
++        let mut left = timeout;
++        loop {
++            let mut frame = ptr::null_mut();
++            let mut info: DXGI_OUTDUPL_FRAME_INFO = mem::zeroed();
++            wrap_hresult((*self.duplication.0).AcquireNextFrame(left, &mut info, &mut frame))?;
++            self.frame_state = FrameState::Acquired;
++            let frame = ComPtr(frame);
++            if is_new(&info) {
++                return Ok(frame);
++            }
++            drop(frame);
++            let spent = start.elapsed().as_millis() as UINT;
++            if spent >= timeout {
++                return Err(io::ErrorKind::WouldBlock.into());
++            }
++            left = timeout - spent;
++            self.release_frame()?;
++        }
++    }
++
+     unsafe fn load_frame(&mut self, timeout: UINT) -> io::Result<(*const u8, i32)> {
+         if self.duplication.0.is_null() {
+             return Err(io::ErrorKind::AddrNotAvailable.into());
+         }
+-        let mut frame = ptr::null_mut();
+-        #[allow(invalid_value)]
+-        let mut info = mem::MaybeUninit::uninit().assume_init();
+-
+-        wrap_hresult((*self.duplication.0).AcquireNextFrame(timeout, &mut info, &mut frame))?;
+-        self.frame_state = FrameState::Acquired;
+-        let frame = ComPtr(frame);
+-
+-        if *info.LastPresentTime.QuadPart() == 0 {
+-            return Err(std::io::ErrorKind::WouldBlock.into());
+-        }
++        let frame = self.acquire_image(timeout, |info| *info.LastPresentTime.QuadPart() != 0)?;
+ 
+         #[allow(invalid_value)]
+         let mut rect = mem::MaybeUninit::uninit().assume_init();
+@@ -605,23 +626,40 @@ impl Capturer {
+         }
+     }
+ 
++    /// Puts a copy, made on the GPU, in place of the desktop's texture, so that the frame can go
++    /// back to DXGI at once. DXGI does not get the next frame ready while this one is held, and
++    /// encoding takes longer than a refresh of a fast screen: held until then, every other
++    /// refresh of a 180 Hz screen is lost.
++    unsafe fn detach_texture(&mut self, desc: &D3D11_TEXTURE2D_DESC) -> io::Result<()> {
++        let mut own: D3D11_TEXTURE2D_DESC = mem::zeroed();
++        if !self.own_texture.is_null() {
++            (*self.own_texture.0).GetDesc(&mut own);
++        }
++        if own.Width != desc.Width || own.Height != desc.Height || own.Format != desc.Format {
++            own = *desc;
++            own.Usage = D3D11_USAGE_DEFAULT;
++            own.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
++            own.CPUAccessFlags = 0;
++            own.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
++            let mut texture = ptr::null_mut();
++            wrap_hresult((*self.device.0).CreateTexture2D(&own, ptr::null(), &mut texture))?;
++            self.own_texture = ComPtr(texture);
++        }
++        (*self.context.0).CopyResource(self.own_texture.0 as *mut _, self.texture.0 as *mut _);
++        (*self.own_texture.0).AddRef();
++        self.texture = ComPtr(self.own_texture.0);
++        Ok(())
++    }
++
+     fn get_texture(&mut self, timeout: UINT) -> io::Result<(*mut c_void, usize)> {
+         unsafe {
+             if self.duplication.0.is_null() {
+                 return Err(std::io::ErrorKind::AddrNotAvailable.into());
+             }
+             self.release_frame()?;
+-            let mut frame = ptr::null_mut();
+-            #[allow(invalid_value)]
+-            let mut info = mem::MaybeUninit::uninit().assume_init();
+-
+-            wrap_hresult((*self.duplication.0).AcquireNextFrame(timeout, &mut info, &mut frame))?;
+-            self.frame_state = FrameState::Acquired;
+-            let frame = ComPtr(frame);
+-
+-            if info.AccumulatedFrames == 0 || *info.LastPresentTime.QuadPart() == 0 {
+-                return Err(std::io::ErrorKind::WouldBlock.into());
+-            }
++            let frame = self.acquire_image(timeout, |info| {
++                info.AccumulatedFrames != 0 && *info.LastPresentTime.QuadPart() != 0
++            })?;
+ 
+             let mut texture: *mut ID3D11Texture2D = ptr::null_mut();
+             (*frame.0).QueryInterface(
+@@ -637,6 +675,9 @@ impl Capturer {
+                 let converted = self.tonemap(self.texture.0, &frame_desc)?;
+                 (*converted).AddRef();
+                 self.texture = ComPtr(converted);
++                self.release_frame().ok();
++            } else if self.detach_texture(&frame_desc).is_ok() {
++                self.release_frame().ok();
+             }
+ 
+             let mut final_texture = self.texture.0 as *mut c_void;
+@@ -721,7 +762,7 @@ impl Capturer {
+         }
+     }
+ 
+-    fn release_frame(&mut self) -> io::Result<()> {
++    pub fn release_frame(&mut self) -> io::Result<()> {
+         if self.duplication.is_null() {
+             return Ok(());
+         }
 diff --git a/src/client.rs b/src/client.rs
 index 833cc57..72e44f2 100644
 --- a/src/client.rs
@@ -559,7 +734,7 @@ index 96ffa63..50d9ffd 100644
  const MIN_AUTO_FPS: u32 = 5;
  
 diff --git a/src/server/video_service.rs b/src/server/video_service.rs
-index 5801dd9..64a33e5 100644
+index 5801dd9..c7d0d57 100644
 --- a/src/server/video_service.rs
 +++ b/src/server/video_service.rs
 @@ -69,6 +69,8 @@ mod static_refresh;
@@ -571,15 +746,35 @@ index 5801dd9..64a33e5 100644
  const DXGI_RECOVERY_WINDOW: Duration = Duration::from_secs(10);
  #[cfg(windows)]
  const DXGI_RECOVERY_FRAME_GRACE: Duration = Duration::from_secs(2);
-@@ -717,6 +719,7 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -717,6 +719,8 @@ fn run(vs: VideoService) -> ResultType<()> {
      let mut frame_controller = VideoFrameController::new(display_idx);
  
      let start = time::Instant::now();
 +    let mut pacer = FramePacer::new(start);
++    let mut frame_times = FrameTimes::new(start);
      let mut last_check_displays = time::Instant::now();
      #[cfg(windows)]
      let mut try_gdi = 1;
-@@ -910,7 +913,9 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -819,8 +823,10 @@ fn run(vs: VideoService) -> ResultType<()> {
+ 
+         let time = now - start;
+         let ms = (time.as_secs() * 1000 + time.subsec_millis() as u64) as i64;
++        let mut encoded_at = None;
+         let res = match c.frame(spf) {
+             Ok(frame) => {
++                let captured_at = Instant::now();
+                 repeat_encode_counter = 0;
+                 if frame.valid() {
+                     let screenshot_key = (vs.source, display_idx);
+@@ -886,6 +892,7 @@ fn run(vs: VideoService) -> ResultType<()> {
+                         capture_height,
+                     )?;
+                     static_refresh.on_frame_encoded(&result);
++                    encoded_at = Some((captured_at, Instant::now()));
+                     frame_controller.set_send(now, result.send_conn_ids);
+                     send_counter += 1;
+                 }
+@@ -910,7 +917,9 @@ fn run(vs: VideoService) -> ResultType<()> {
                      .unwrap_or(true)
                  {
                      if try_gdi > 0 && !c.is_gdi() {
@@ -590,7 +785,25 @@ index 5801dd9..64a33e5 100644
                              c.set_gdi();
                              try_gdi = 0;
                              log::info!("No image, fall back to gdi");
-@@ -1028,14 +1033,41 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -1010,6 +1019,10 @@ fn run(vs: VideoService) -> ResultType<()> {
+             }
+         }
+ 
++        // DXGI gets the next frame ready only once this one is released, if it still is held.
++        #[cfg(windows)]
++        c.release_frame();
++
+         let mut fetched_conn_ids = HashSet::new();
+         let timeout_millis = 3_000u64;
+         let wait_begin = Instant::now();
+@@ -1024,18 +1037,99 @@ fn run(vs: VideoService) -> ResultType<()> {
+             }
+         }
+         DISPLAY_CONN_IDS.lock().unwrap().remove(&display_idx);
++        if let Some((captured_at, encoded_at)) = encoded_at {
++            frame_times.add(now, captured_at, encoded_at, Instant::now(), spf);
++        }
+ 
          let elapsed = now.elapsed();
          // may need to enable frame(timeout)
          log::trace!("{:?} {:?}", time::Instant::now(), elapsed);
@@ -604,6 +817,57 @@ index 5801dd9..64a33e5 100644
      Ok(())
  }
  
++/// Where the time of a frame goes, logged every ten seconds of motion.
++struct FrameTimes {
++    since: Instant,
++    frames: u32,
++    capture: Duration,
++    encode: Duration,
++    deliver: Duration,
++}
++
++impl FrameTimes {
++    fn new(since: Instant) -> Self {
++        Self {
++            since,
++            frames: 0,
++            capture: Duration::ZERO,
++            encode: Duration::ZERO,
++            deliver: Duration::ZERO,
++        }
++    }
++
++    fn add(
++        &mut self,
++        begin: Instant,
++        captured: Instant,
++        encoded: Instant,
++        delivered: Instant,
++        spf: Duration,
++    ) {
++        self.frames += 1;
++        self.capture += captured.saturating_duration_since(begin);
++        self.encode += encoded.saturating_duration_since(captured);
++        self.deliver += delivered.saturating_duration_since(encoded);
++        let secs = delivered.saturating_duration_since(self.since).as_secs_f32();
++        if secs < 10. {
++            return;
++        }
++        let fps = self.frames as f32 / secs;
++        if fps > 30. {
++            let ms = |d: Duration| d.as_secs_f32() * 1000. / self.frames as f32;
++            log::info!(
++                "sent {fps:.0} of {:.0} fps, ms per frame: capture {:.1}, encode {:.1}, deliver {:.1}",
++                1. / spf.as_secs_f32(),
++                ms(self.capture),
++                ms(self.encode),
++                ms(self.deliver),
++            );
++        }
++        *self = Self::new(delivered);
++    }
++}
++
 +/// Paces the capture loop against absolute deadlines. Sleeping "the rest of the frame" adds the
 +/// sleep's own overshoot to every frame, which costs 10+ FPS once a frame lasts under 7 ms.
 +struct FramePacer {

@@ -8,6 +8,7 @@ NearPC không phải sản phẩm của RustDesk.
 - Giữ nhịp khung hình theo mốc thời gian cố định, để không hụt FPS
 - Màn hình đứng yên ở FPS cao không còn làm app chuyển nhầm sang kiểu quay chậm (GDI)
 - Máy chủ và khóa công khai riêng; không gửi dữ liệu về máy chủ của RustDesk khi không có máy chủ tài khoản
+- Trả khung hình cho Windows ngay sau khi chép trong card đồ họa, để màn hình tần số quét cao không bị mất nửa số khung
 - Máy xem tự tăng FPS tới mức đã đặt khi giải mã kịp, thay vì tự hạ theo tốc độ đo lúc GPU đang nhàn
 - Đăng ký với máy chủ gắn sẵn qua TCP, vì máy chủ không nhận được UDP. Cần bản máy chủ trong thư mục `server`
 - Tên và icon riêng
