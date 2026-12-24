@@ -214,6 +214,48 @@ index 9368589..e8eb24f 100644
          ("outgoing_only_desk_tip", "Chỉ cho phép kết nối đi."),
          ("preset_password_warning", "Cảnh báo mật khẩu thiết lập sẵn"),
          ("Security Alert", "Cảnh báo bảo mật"),
+diff --git a/src/rendezvous_mediator.rs b/src/rendezvous_mediator.rs
+index abb2774..166f446 100644
+--- a/src/rendezvous_mediator.rs
++++ b/src/rendezvous_mediator.rs
+@@ -289,6 +289,15 @@ pub(crate) fn reset_needs_deploy_notification() {
+     NOTIFIED_NEEDS_DEPLOY.store(false, Ordering::SeqCst);
+ }
+ 
++/// The server this app is built for takes registrations over TCP, because its hosting drops
++/// inbound UDP. Any other server the user enters is registered with the usual way.
++fn is_builtin_server(host: &str) -> bool {
++    let host = check_port(host, RENDEZVOUS_PORT);
++    config::RENDEZVOUS_SERVERS
++        .iter()
++        .any(|x| check_port(*x, RENDEZVOUS_PORT) == host)
++}
++
+ async fn wait_for_retry(delay: f32, restarted: tokio::sync::futures::Notified<'_>) {
+     select! {
+         _ = sleep(delay) => {}
+@@ -651,8 +660,11 @@ impl RendezvousMediator {
+         let host = check_port(&host, RENDEZVOUS_PORT);
+         log::info!("start tcp: {}", hbb_common::websocket::check_ws(&host));
+         let mut conn = connect_tcp(host.clone(), CONNECT_TIMEOUT).await?;
+-        let key = crate::get_key(true).await;
+-        crate::secure_tcp(&mut conn, &key).await?;
++        // Our server starts no key exchange, and waiting for one ends the connection.
++        if !is_builtin_server(&host) {
++            let key = crate::get_key(true).await;
++            crate::secure_tcp(&mut conn, &key).await?;
++        }
+         let mut rz = Self {
+             addr: conn.local_addr().into_target_addr()?,
+             host: host.clone(),
+@@ -712,6 +724,7 @@ impl RendezvousMediator {
+             || Config::is_proxy()
+             || use_ws()
+             || crate::is_udp_disabled()
++            || is_builtin_server(&host)
+         {
+             Self::start_tcp(server, host).await
+         } else {
 diff --git a/src/server/video_qos.rs b/src/server/video_qos.rs
 index 96ffa63..50d9ffd 100644
 --- a/src/server/video_qos.rs
