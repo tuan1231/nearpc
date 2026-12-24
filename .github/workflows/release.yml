@@ -1,0 +1,48 @@
+name: Publish release from a build
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: ID of a successful "Build NearPC (Windows)" run
+        required: true
+      tag:
+        description: Release tag, for example v1.5.5-1
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Publish
+        run: |
+          set -euo pipefail
+          read -r conclusion path sha < <(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '"\(.conclusion) \(.path) \(.head_sha)"')
+          if [ "$conclusion" != success ] || [ "${path%@*}" != .github/workflows/build.yml ]; then
+            echo "::error::Run $RUN_ID is not a successful NearPC build"; exit 1
+          fi
+          gh run download "$RUN_ID" --name NearPC-windows-x64 --dir out
+          exe=$(basename "$(ls out/NearPC-*.exe)")
+          sum=$(sha256sum "out/$exe" | cut -d' ' -f1)
+          kind=$(file -b "out/$exe")
+          case "$kind" in PE32*) ;; *) echo "::error::$exe is not a Windows program: $kind"; exit 1;; esac
+          cat > notes.md <<NOTES
+          Bản Windows 64-bit. Tải \`$exe\` và cài trên cả hai máy.
+
+          - FPS mặc định 144, chỉnh được tới 240
+          - Đã gắn sẵn máy chủ, không cần điền tay
+          - Thoát hoặc gỡ RustDesk gốc trước khi dùng, vì hai app có thể trùng ID
+
+          File chưa có chữ ký số nên Windows có thể cảnh báo.
+
+          SHA-256: \`$sum\`
+
+          Phát triển từ [RustDesk](https://github.com/rustdesk/rustdesk) 1.5.5, giấy phép AGPL-3.0. Mã thay đổi nằm trong repo này tại commit $sha.
+          NOTES
+          gh release create "$TAG" "out/$exe" out/LICENSE --target "$sha" --title "NearPC $TAG" --notes-file notes.md --prerelease
