@@ -30,19 +30,34 @@ jobs:
       - name: Apply NearPC changes
         shell: bash
         run: bash nearpc/apply.sh
+      - name: Reuse the bridge if its input is unchanged
+        id: bridge
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3
+        with:
+          key: bridge-${{ env.UPSTREAM_SHA }}-${{ hashFiles('src/flutter_ffi.rs') }}
+          path: |
+            ./src/bridge_generated.rs
+            ./src/bridge_generated.io.rs
+            ./flutter/lib/generated_bridge.dart
+            ./flutter/lib/generated_bridge.freezed.dart
+            ./flutter/macos/Runner/bridge_generated.h
       - name: Install prerequisites
+        if: steps.bridge.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -y
           sudo apt-get install -y clang cmake curl gcc git g++ libclang-dev libgtk-3-dev llvm-dev nasm ninja-build pkg-config wget
       - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        if: steps.bridge.outputs.cache-hit != 'true'
         with:
           toolchain: ${{ env.RUST_VERSION }}
           components: rustfmt
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        if: steps.bridge.outputs.cache-hit != 'true'
         with:
           channel: stable
           flutter-version: "3.22.3"
       - name: Generate bridge
+        if: steps.bridge.outputs.cache-hit != 'true'
         run: |
           cargo install cargo-expand --version 1.0.95 --locked
           cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid --locked
@@ -87,11 +102,22 @@ jobs:
       - uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
         with:
           version: ${{ env.LLVM_VERSION }}
+      - name: Install unzip (the Flutter action needs it)
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip --yes --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
       - uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           architecture: x64
+      - name: Check Flutter
+        run: |
+          flutter --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Use RustDesk's Flutter engine
         run: |
           flutter precache --windows
@@ -113,6 +139,10 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           targets: x86_64-pc-windows-msvc
           components: rustfmt
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        with:
+          prefix-key: nearpc-windows
+          cache-on-failure: true
       - uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
         with:
           vcpkgDirectory: C:\vcpkg
