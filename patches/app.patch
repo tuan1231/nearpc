@@ -160,10 +160,26 @@ index 833cc57..72e44f2 100644
          let view_only = self.get_toggle_option("view-only");
          if view_only {
 diff --git a/src/client/io_loop.rs b/src/client/io_loop.rs
-index f0f5d1a..432de7f 100644
+index f0f5d1a..23e647b 100644
 --- a/src/client/io_loop.rs
 +++ b/src/client/io_loop.rs
-@@ -1621,9 +1621,9 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -102,6 +102,7 @@ pub struct Remote<T: InvokeUiSession> {
+     peer_info: ParsedPeerInfo,
+     video_threads: HashMap<usize, VideoThread>,
+     last_auto_fps: Option<usize>,
++    fps_limiter: FpsLimiter,
+     chroma: Arc<RwLock<Option<Chroma>>>,
+     last_record_state: bool,
+     sent_close_reason: bool,
+@@ -157,6 +158,7 @@ impl<T: InvokeUiSession> Remote<T> {
+             peer_info: Default::default(),
+             video_threads: Default::default(),
+             last_auto_fps: None,
++            fps_limiter: Default::default(),
+             chroma: Default::default(),
+             last_record_state: false,
+             sent_close_reason: false,
+@@ -1621,9 +1623,9 @@ impl<T: InvokeUiSession> Remote<T> {
          });
          let custom_fps = self.handler.lc.read().unwrap().custom_fps.clone();
          let custom_fps = custom_fps.lock().unwrap().clone();
@@ -176,6 +192,279 @@ index f0f5d1a..432de7f 100644
          }
          let inactive_threshold = 15;
          let max_queue_len = self
+@@ -1642,65 +1644,41 @@ impl<T: InvokeUiSession> Remote<T> {
+         let Some(min_decode_fps) = min_decode_fps else {
+             return;
+         };
+-        let mut limited_fps = if direct {
+-            min_decode_fps * 9 / 10 // 30 got 27
+-        } else {
+-            min_decode_fps * 4 / 5 // 30 got 24
+-        };
+-        if limited_fps > custom_fps {
+-            limited_fps = custom_fps;
+-        }
+-        let last_auto_fps = self.last_auto_fps;
+-        let displays = self.video_threads.keys().cloned().collect::<Vec<_>>();
+-        let mut fps_trending = |display: usize| {
+-            let thread = self.video_threads.get_mut(&display)?;
+-            let ctl = &mut thread.fps_control;
+-            let len = thread.video_queue.read().unwrap().len();
+-            let decode_fps = thread.decode_fps.read().unwrap().clone()?;
+-            let last_auto_fps = last_auto_fps.clone().unwrap_or(custom_fps as _);
+-            if ctl.inactive_counter > inactive_threshold {
+-                return None;
+-            }
+-            if len > 1 && last_auto_fps > limited_fps || len > std::cmp::max(1, decode_fps / 2) {
+-                ctl.idle_counter = 0;
+-                return Some(false);
+-            }
+-            if len <= 1 {
+-                ctl.idle_counter += 1;
+-                if ctl.idle_counter > 3 && last_auto_fps + 3 <= limited_fps {
+-                    return Some(true);
+-                }
+-            }
+-            if len > 1 {
+-                ctl.idle_counter = 0;
+-            }
+-            None
+-        };
+-        let trendings: Vec<_> = displays.iter().map(|k| fps_trending(*k)).collect();
+-        let should_decrease = trendings.iter().any(|v| *v == Some(false));
+-        let should_increase = !should_decrease && trendings.iter().any(|v| *v == Some(true));
+-        if last_auto_fps.is_none() || should_decrease || should_increase {
+-            // limited_fps to ensure decoding is faster than encoding
+-            let mut auto_fps = limited_fps;
+-            if should_decrease && limited_fps < max_queue_len {
+-                auto_fps = limited_fps / 2;
+-            }
+-            if auto_fps < 1 {
+-                auto_fps = 1;
+-            }
+-            if Some(auto_fps) != last_auto_fps {
+-                let mut misc = Misc::new();
+-                misc.set_option(OptionMessage {
+-                    custom_fps: auto_fps as _,
+-                    ..Default::default()
+-                });
+-                let mut msg = Message::new();
+-                msg.set_misc(misc);
+-                // Send inline so a queued manual FPS update is applied after this decision.
+-                allow_err!(peer.send(&msg).await);
+-                log::info!("Set fps to {}", auto_fps);
+-                self.last_auto_fps = Some(auto_fps);
+-            }
++        let displays: Vec<usize> = self
++            .video_threads
++            .iter()
++            .filter(|v| v.1.fps_control.inactive_counter < inactive_threshold)
++            .map(|v| *v.0)
++            .collect();
++        // One rate serves every display, so it is judged by the busiest one.
++        let real_fps = displays
++            .iter()
++            .filter_map(|k| real_fps_map.get(k))
++            .map(|v| (*v).max(0) as usize)
++            .max()
++            .unwrap_or_default();
++        let auto_fps = self.fps_limiter.next(FpsSample {
++            cap: custom_fps,
++            decode_fps: min_decode_fps,
++            real_fps,
++            queued: max_queue_len,
++            direct,
++            restarted: self.last_auto_fps.is_none(),
++        });
++        if Some(auto_fps) != self.last_auto_fps {
++            let mut misc = Misc::new();
++            misc.set_option(OptionMessage {
++                custom_fps: auto_fps as _,
++                ..Default::default()
++            });
++            let mut msg = Message::new();
++            msg.set_misc(misc);
++            // Send inline so a queued manual FPS update is applied after this decision.
++            allow_err!(peer.send(&msg).await);
++            log::info!(
++                "Set fps to {auto_fps}, received {real_fps}, decoder {min_decode_fps}, queued {max_queue_len}"
++            );
++            self.last_auto_fps = Some(auto_fps);
+         }
+         // send refresh
+         for (display, thread) in self.video_threads.iter_mut() {
+@@ -3277,10 +3255,83 @@ impl RemoveJob {
+ struct FpsControl {
+     refresh_times: usize,
+     last_refresh_instant: Option<Instant>,
+-    idle_counter: usize,
+     inactive_counter: usize,
+ }
+ 
++/// What the viewer saw over the last second.
++struct FpsSample {
++    cap: usize,        // the frame rate the user asked for
++    decode_fps: usize, // 1 / the time a frame takes to decode and show
++    real_fps: usize,   // frames received
++    queued: usize,     // frames waiting to be decoded
++    direct: bool,
++    restarted: bool, // the user changed the frame rate
++}
++
++/// Picks the frame rate to ask the peer for, so that decoding keeps up with it.
++///
++/// The time a frame takes says little on its own: a GPU that is mostly idle runs at a low clock
++/// and needs several times longer per frame than the same GPU under load. A rate taken from that
++/// time keeps the GPU idle, and the rate low. So the measured speed is where the rate starts and
++/// what it falls back to. In between it climbs for as long as frames really arrive at the rate
++/// asked for and none of them wait.
++#[derive(Debug, Default)]
++struct FpsLimiter {
++    fps: usize,
++    hold: u8,     // seconds before climbing again
++    failures: u8, // backlogs in a row, each doubles the wait
++    steady: u8,   // seconds without a backlog
++}
++
++impl FpsLimiter {
++    const MIN: usize = 5;
++
++    fn next(&mut self, s: FpsSample) -> usize {
++        let measured = if s.direct {
++            s.decode_fps * 9 / 10
++        } else {
++            s.decode_fps * 4 / 5
++        };
++        let measured = measured.clamp(Self::MIN, s.cap.max(Self::MIN)).min(s.cap);
++        if s.restarted || self.fps == 0 {
++            *self = Self {
++                fps: measured,
++                ..Default::default()
++            };
++            return self.fps;
++        }
++        self.fps = self.fps.min(s.cap);
++        // Frames arrive in bunches, so a few of them waiting is not a backlog: allow 50 ms.
++        let backlog = s.queued > (self.fps / 20).max(2);
++        if backlog {
++            self.steady = 0;
++            self.failures = (self.failures + 1).min(5);
++            self.hold = 2 << self.failures; // 4 to 64 seconds
++            // Below the speed measured under this load, so that the backlog drains.
++            let halved = s.queued > self.fps / 2;
++            let fps = if halved { measured / 2 } else { measured };
++            self.fps = fps.min(self.fps).max(Self::MIN.min(s.cap));
++            return self.fps;
++        }
++        self.steady = self.steady.saturating_add(1);
++        if self.steady >= 60 {
++            self.failures = 0;
++        }
++        // A step at a time: the GPU takes a moment to clock up.
++        let step = (self.fps + (self.fps / 4).max(3)).min(s.cap);
++        if self.hold > 0 {
++            self.hold -= 1;
++            // Only back to the speed that was measured.
++            if self.steady >= 2 && measured > self.fps {
++                self.fps = step.min(measured);
++            }
++        } else if measured > self.fps || s.real_fps * 10 >= self.fps * 8 {
++            self.fps = step;
++        }
++        self.fps
++    }
++}
++
+ struct VideoThread {
+     video_queue: Arc<RwLock<ArrayQueue<VideoFrame>>>,
+     video_sender: MediaSender,
+@@ -3404,6 +3455,86 @@ mod tests {
+     }
+ }
+ 
++#[cfg(test)]
++mod fps_limiter_tests {
++    use super::{FpsLimiter, FpsSample};
++
++    /// A viewer whose GPU speeds up with load, fed for `secs` by a peer that has `content`
++    /// frames a second to send. Returns the frames shown per second and the longest queue.
++    fn watch(
++        limiter: &mut FpsLimiter,
++        secs: usize,
++        cap: usize,
++        content: usize,
++        idle_ms: f64,
++        busy_ms: f64,
++    ) -> (Vec<usize>, usize) {
++        let (mut shown, mut longest) = (vec![], 0);
++        let (mut queue, mut busy, mut fps) = (0.0f64, 0.0f64, limiter.fps);
++        for sec in 0..secs {
++            let frame_ms = busy_ms + (idle_ms - busy_ms) * (1.0 - (busy * 1.5).min(1.0));
++            let arrived = if fps == 0 { 15 } else { fps.min(content) } as f64;
++            let done = (queue + arrived).min(1000.0 / frame_ms);
++            queue += arrived - done;
++            busy = done * frame_ms / 1000.0;
++            shown.push(done as usize);
++            longest = longest.max(queue as usize);
++            fps = limiter.next(FpsSample {
++                cap,
++                decode_fps: (1000.0 / frame_ms) as usize,
++                real_fps: arrived as usize,
++                // Even a healthy link delivers frames in bunches.
++                queued: queue as usize + sec % 3,
++                direct: true,
++                restarted: sec == 0,
++            });
++            assert!(fps <= cap && fps >= 1);
++        }
++        (shown, longest)
++    }
++
++    fn mean(v: &[usize]) -> usize {
++        v.iter().sum::<usize>() / v.len()
++    }
++
++    #[test]
++    fn a_gpu_that_is_slow_only_when_idle_reaches_the_full_rate() {
++        let mut l = FpsLimiter::default();
++        let (shown, longest) = watch(&mut l, 60, 144, 144, 16.0, 5.5);
++        assert!(shown[20..].iter().all(|v| *v >= 143), "{shown:?}");
++        assert!(longest <= 7, "{longest}");
++    }
++
++    #[test]
++    fn a_slow_viewer_stays_close_to_its_speed_with_a_short_queue() {
++        let mut l = FpsLimiter::default();
++        let (shown, longest) = watch(&mut l, 180, 144, 144, 14.0, 12.5); // 80 fps at best
++        assert!(mean(&shown[10..]) >= 68, "{shown:?}");
++        assert!(longest <= 30, "{longest}"); // under 400 ms, and rarely
++    }
++
++    #[test]
++    fn a_slower_source_costs_nothing() {
++        let mut l = FpsLimiter::default();
++        let (shown, longest) = watch(&mut l, 60, 144, 60, 16.0, 5.5);
++        assert!(shown[10..].iter().all(|v| *v >= 59), "{shown:?}");
++        assert_eq!(longest, 0);
++        // A still screen gives no evidence to climb on.
++        let before = l.fps;
++        let (_, longest) = watch(&mut l, 30, 144, 2, 16.0, 5.5);
++        assert!(l.fps <= before.max(62) && longest == 0);
++    }
++
++    #[test]
++    fn the_rate_the_user_sets_is_never_exceeded() {
++        let mut l = FpsLimiter::default();
++        let (shown, _) = watch(&mut l, 30, 30, 144, 4.0, 4.0);
++        assert!(shown.iter().all(|v| *v <= 30));
++        let (shown, _) = watch(&mut FpsLimiter::default(), 30, 1, 144, 4.0, 4.0);
++        assert!(shown[2..].iter().all(|v| *v <= 1));
++    }
++}
++
+ #[cfg(test)]
+ mod cursor_dedupe_tests {
+     use super::*;
 diff --git a/src/common.rs b/src/common.rs
 index 57f4106..328688b 100644
 --- a/src/common.rs
