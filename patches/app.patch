@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 68f0acf..1e6315b 100644
+index b9711f1..d47843f 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -7061,7 +7061,7 @@ dependencies = [
+@@ -7059,7 +7059,7 @@ dependencies = [
  
  [[package]]
  name = "rustdesk"
@@ -12,7 +12,7 @@ index 68f0acf..1e6315b 100644
   "android-wakelock",
   "android_logger",
 diff --git a/Cargo.toml b/Cargo.toml
-index b517ee8..deaf0e3 100644
+index a1a3db3..6c86a42 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -1,6 +1,6 @@
@@ -23,7 +23,7 @@ index b517ee8..deaf0e3 100644
  authors = ["rustdesk <info@rustdesk.com>"]
  edition = "2021"
  build= "build.rs"
-@@ -260,8 +260,8 @@ webrtc-sctp = { git = "https://github.com/rustdesk-org/webrtc", rev = "49c89bd8d
+@@ -274,8 +274,8 @@ fsevent = { git = "https://github.com/rustdesk-org/fsevent-rust", rev = "c491027
  
  [package.metadata.winres]
  LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."
@@ -35,7 +35,7 @@ index b517ee8..deaf0e3 100644
  
  [target.'cfg(target_os="windows")'.build-dependencies]
 diff --git a/flutter/lib/common.dart b/flutter/lib/common.dart
-index ec7ab98..4158e9d 100644
+index b7a47a7..523b6dc 100644
 --- a/flutter/lib/common.dart
 +++ b/flutter/lib/common.dart
 @@ -9,6 +9,7 @@ import 'package:flutter/gestures.dart';
@@ -46,7 +46,7 @@ index ec7ab98..4158e9d 100644
  import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
  import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
  import 'package:flutter_hbb/main.dart';
-@@ -249,16 +250,16 @@ class MyTheme {
+@@ -250,16 +251,16 @@ class MyTheme {
    MyTheme._();
  
    static const Color grayBg = Color(0xFFEFEFF2);
@@ -67,7 +67,7 @@ index ec7ab98..4158e9d 100644
    static const Color hoverBorder = Color(0xFF999999);
  
    // ListTile
-@@ -372,6 +373,7 @@ class MyTheme {
+@@ -373,6 +374,7 @@ class MyTheme {
    static ThemeData lightTheme = ThemeData(
      // https://stackoverflow.com/questions/77537315/after-upgrading-to-flutter-3-16-the-app-bar-background-color-button-size-and
      useMaterial3: false,
@@ -75,7 +75,7 @@ index ec7ab98..4158e9d 100644
      brightness: Brightness.light,
      hoverColor: Color.fromARGB(255, 224, 224, 224),
      scaffoldBackgroundColor: Colors.white,
-@@ -470,10 +472,12 @@ class MyTheme {
+@@ -471,10 +473,12 @@ class MyTheme {
    );
    static ThemeData darkTheme = ThemeData(
      useMaterial3: false,
@@ -91,7 +91,7 @@ index ec7ab98..4158e9d 100644
      appBarTheme: AppBarTheme(
        shadowColor: Colors.transparent,
      ),
-@@ -483,14 +487,14 @@ class MyTheme {
+@@ -484,14 +488,14 @@ class MyTheme {
          borderRadius: BorderRadius.circular(18.0),
          side: BorderSide(
            width: 1,
@@ -108,7 +108,7 @@ index ec7ab98..4158e9d 100644
              filled: true,
              isDense: true,
              border: OutlineInputBorder(
-@@ -509,7 +513,7 @@ class MyTheme {
+@@ -510,7 +514,7 @@ class MyTheme {
          color: accent80,
        ),
      ),
@@ -117,7 +117,7 @@ index ec7ab98..4158e9d 100644
      visualDensity: VisualDensity.adaptivePlatformDensity,
      tabBarTheme: const TabBarTheme(
        labelColor: Colors.white70,
-@@ -543,7 +547,7 @@ class MyTheme {
+@@ -544,7 +548,7 @@ class MyTheme {
      ),
      outlinedButtonTheme: OutlinedButtonThemeData(
        style: OutlinedButton.styleFrom(
@@ -126,7 +126,7 @@ index ec7ab98..4158e9d 100644
          side: BorderSide(color: Colors.white12, width: 0.5),
          disabledForegroundColor: Colors.white70,
          foregroundColor: Colors.white70,
-@@ -558,13 +562,14 @@ class MyTheme {
+@@ -559,13 +563,14 @@ class MyTheme {
      listTileTheme: listTileTheme,
      menuBarTheme: MenuBarThemeData(
          style: MenuStyle(
@@ -143,7 +143,7 @@ index ec7ab98..4158e9d 100644
          shape: RoundedRectangleBorder(
        side: BorderSide(color: Colors.white24),
        borderRadius: BorderRadius.all(Radius.circular(8.0)),
-@@ -622,10 +627,10 @@ class MyTheme {
+@@ -623,10 +628,10 @@ class MyTheme {
      switch (v) {
        case "light":
          return ThemeMode.light;
@@ -157,7 +157,7 @@ index ec7ab98..4158e9d 100644
      }
    }
  }
-@@ -4034,7 +4039,7 @@ bool get isCustomClient {
+@@ -4068,7 +4073,7 @@ bool get isCustomClient {
  }
  
  get defaultOptionLang => isCustomClient ? 'default' : '';
@@ -166,7 +166,7 @@ index ec7ab98..4158e9d 100644
  get defaultOptionYes => isCustomClient ? 'Y' : '';
  get defaultOptionNo => isCustomClient ? 'N' : '';
  get defaultOptionWhitelist => isCustomClient ? ',' : '';
-@@ -4116,18 +4121,20 @@ void earlyAssert() {
+@@ -4149,18 +4154,20 @@ void earlyAssert() {
  
  void checkUpdate() {
    if (!isWeb) {
@@ -200,7 +200,7 @@ index ec7ab98..4158e9d 100644
  }
  
 diff --git a/flutter/lib/consts.dart b/flutter/lib/consts.dart
-index 3064a91..fe4598c 100644
+index 004c5e0..45a129a 100644
 --- a/flutter/lib/consts.dart
 +++ b/flutter/lib/consts.dart
 @@ -9,7 +9,7 @@ export 'common/widgets/keyboard_shortcuts/shortcut_constants.dart';
@@ -212,7 +212,7 @@ index 3064a91..fe4598c 100644
  const int kInvalidWindowId = -1;
  const int kMainWindowId = 0;
  
-@@ -306,8 +306,8 @@ const double kDesktopFileTransferRowHeight = 30.0;
+@@ -307,8 +307,8 @@ const double kDesktopFileTransferRowHeight = 30.0;
  const double kDesktopFileTransferHeaderHeight = 25.0;
  
  const double kMinFps = 5;
@@ -1142,7 +1142,7 @@ index d5facfa..c443fd2 100644
    }
  }
 diff --git a/flutter/lib/desktop/pages/desktop_home_page.dart b/flutter/lib/desktop/pages/desktop_home_page.dart
-index 71e3ede..8807292 100644
+index fa193a2..9f93ed3 100644
 --- a/flutter/lib/desktop/pages/desktop_home_page.dart
 +++ b/flutter/lib/desktop/pages/desktop_home_page.dart
 @@ -12,10 +12,8 @@ import 'package:flutter_hbb/consts.dart';
@@ -1425,16 +1425,7 @@ index 71e3ede..8807292 100644
        }
  
        return false;
-@@ -795,7 +716,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
-     rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
-       if (!isChattyMethod(call.method)) {
-         debugPrint(
--          "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
-+            "[Main] call ${call.method} with args ${call.arguments} from window $fromWindowId");
-       }
-       if (call.method == kWindowMainWindowOnTop) {
-         windowOnTop(null);
-@@ -824,9 +745,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+@@ -823,9 +744,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
            loginMethod: call.arguments['loginMethod'] ?? '',
          );
        } else if (call.method == kWindowBumpMouse) {
@@ -1447,7 +1438,7 @@ index 71e3ede..8807292 100644
          final args = call.arguments.split(',');
          int? windowId;
 diff --git a/flutter/lib/desktop/pages/desktop_setting_page.dart b/flutter/lib/desktop/pages/desktop_setting_page.dart
-index 77d445f..bdb6e27 100644
+index 724c470..69ad880 100644
 --- a/flutter/lib/desktop/pages/desktop_setting_page.dart
 +++ b/flutter/lib/desktop/pages/desktop_setting_page.dart
 @@ -310,9 +310,8 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
@@ -1597,7 +1588,7 @@ index 77d445f..bdb6e27 100644
      return _Card(title: 'Other', children: children);
    }
  
-@@ -2663,18 +2610,10 @@ class _AboutState extends State<_About> {
+@@ -2668,18 +2615,10 @@ class _AboutState extends State<_About> {
                        .marginSymmetric(vertical: 4.0)),
                InkWell(
                    onTap: () {
@@ -1618,7 +1609,7 @@ index 77d445f..bdb6e27 100644
                      style: linkStyle,
                    ).marginSymmetric(vertical: 4.0)),
                Container(
-@@ -2727,6 +2666,8 @@ Widget _Card(
+@@ -2732,6 +2671,8 @@ Widget _Card(
          child: SizedBox(
            width: _kCardFixedWidth,
            child: Card(
@@ -1627,7 +1618,7 @@ index 77d445f..bdb6e27 100644
              child: Column(
                children: [
                  Row(
-@@ -2737,6 +2678,7 @@ Widget _Card(
+@@ -2742,6 +2683,7 @@ Widget _Card(
                        textAlign: TextAlign.start,
                        style: const TextStyle(
                          fontSize: _kTitleFontSize,
@@ -1720,7 +1711,7 @@ index 6440e55..2dba225 100644
 +      });
 +}
 diff --git a/flutter/lib/desktop/pages/file_manager_tab_page.dart b/flutter/lib/desktop/pages/file_manager_tab_page.dart
-index b6f633c..2735154 100644
+index ae8b10d..7af27e5 100644
 --- a/flutter/lib/desktop/pages/file_manager_tab_page.dart
 +++ b/flutter/lib/desktop/pages/file_manager_tab_page.dart
 @@ -117,7 +117,6 @@ class _FileManagerTabPageState extends State<FileManagerTabPage> {
@@ -1748,7 +1739,7 @@ index 58ff028..e261ecf 100644
                                  Icon(Icons.launch_outlined, size: 16)
                                      .marginOnly(right: 5),
 diff --git a/flutter/lib/desktop/pages/port_forward_tab_page.dart b/flutter/lib/desktop/pages/port_forward_tab_page.dart
-index a0833bf..8093dae 100644
+index 1653749..7fb650d 100644
 --- a/flutter/lib/desktop/pages/port_forward_tab_page.dart
 +++ b/flutter/lib/desktop/pages/port_forward_tab_page.dart
 @@ -109,7 +109,6 @@ class _PortForwardTabPageState extends State<PortForwardTabPage> {
@@ -1760,7 +1751,7 @@ index a0833bf..8093dae 100644
        ),
      );
 diff --git a/flutter/lib/desktop/pages/remote_page.dart b/flutter/lib/desktop/pages/remote_page.dart
-index 15a6ce6..309875c 100644
+index 771353f..15dd18b 100644
 --- a/flutter/lib/desktop/pages/remote_page.dart
 +++ b/flutter/lib/desktop/pages/remote_page.dart
 @@ -20,6 +20,7 @@ import '../../models/platform_model.dart';
@@ -1780,7 +1771,7 @@ index 15a6ce6..309875c 100644
        // global keyboard shortcuts work even if the user never opens the
        // toolbar menu. The returned list is intentionally discarded — the
 diff --git a/flutter/lib/desktop/pages/remote_tab_page.dart b/flutter/lib/desktop/pages/remote_tab_page.dart
-index acd46db..1bfbf8a 100644
+index ef0efe0..bf1d72d 100644
 --- a/flutter/lib/desktop/pages/remote_tab_page.dart
 +++ b/flutter/lib/desktop/pages/remote_tab_page.dart
 @@ -10,6 +10,7 @@ import 'package:flutter_hbb/consts.dart';
@@ -1865,10 +1856,10 @@ index eeb51b6..6980cf6 100644
                tail: null, //buildScrollJumper(),
                tabBuilder: (key, icon, label, themeConf) {
 diff --git a/flutter/lib/desktop/pages/terminal_tab_page.dart b/flutter/lib/desktop/pages/terminal_tab_page.dart
-index 3fa93fb..9bdc669 100644
+index 4b41cf0..eb56aee 100644
 --- a/flutter/lib/desktop/pages/terminal_tab_page.dart
 +++ b/flutter/lib/desktop/pages/terminal_tab_page.dart
-@@ -741,7 +741,6 @@ class _TerminalTabPageState extends State<TerminalTabPage> {
+@@ -740,7 +740,6 @@ class _TerminalTabPageState extends State<TerminalTabPage> {
            controller: tabController,
            onWindowCloseButton: handleWindowCloseButton,
            tail: _buildAddButton(),
@@ -1877,7 +1868,7 @@ index 3fa93fb..9bdc669 100644
            tabMenuBuilder: (key) {
              final parsed = _parseTabKey(key);
 diff --git a/flutter/lib/desktop/pages/view_camera_tab_page.dart b/flutter/lib/desktop/pages/view_camera_tab_page.dart
-index b72a867..859129a 100644
+index 332165b..c2001d9 100644
 --- a/flutter/lib/desktop/pages/view_camera_tab_page.dart
 +++ b/flutter/lib/desktop/pages/view_camera_tab_page.dart
 @@ -137,7 +137,6 @@ class _ViewCameraTabPageState extends State<ViewCameraTabPage> {
@@ -1889,7 +1880,7 @@ index b72a867..859129a 100644
          labelGetter: DesktopTab.tablabelGetter,
          tabBuilder: (key, icon, label, themeConf) => Obx(() {
 diff --git a/flutter/lib/desktop/widgets/remote_toolbar.dart b/flutter/lib/desktop/widgets/remote_toolbar.dart
-index 725be58..fa0c6f1 100644
+index 4a7fb6d..23f1ef6 100644
 --- a/flutter/lib/desktop/widgets/remote_toolbar.dart
 +++ b/flutter/lib/desktop/widgets/remote_toolbar.dart
 @@ -13,7 +13,6 @@ import 'package:flutter_hbb/consts.dart';
@@ -2961,7 +2952,7 @@ index 725be58..fa0c6f1 100644
          ffi: ffi,
          menuChildrenGetter: (_) => toolbarControls(context, id, ffi).map((e) {
                if (e.divider) {
-@@ -1821,8 +1443,8 @@ class _DisplayMenuState extends State<_DisplayMenu> {
+@@ -1822,8 +1444,8 @@ class _DisplayMenuState extends State<_DisplayMenu> {
        tooltip: 'Display Settings',
        svg: "assets/display.svg",
        ffi: widget.ffi,
@@ -2972,7 +2963,7 @@ index 725be58..fa0c6f1 100644
        menuChildrenGetter: menuChildrenGetter,
      );
    }
-@@ -2582,8 +2204,8 @@ class _KeyboardMenu extends StatelessWidget {
+@@ -2583,8 +2205,8 @@ class _KeyboardMenu extends StatelessWidget {
          tooltip: 'Keyboard Settings',
          svg: "assets/keyboard_mouse.svg",
          ffi: ffi,
@@ -2983,7 +2974,7 @@ index 725be58..fa0c6f1 100644
          menuChildrenGetter: (_) => [
                keyboardMode(),
                localKeyboardType(),
-@@ -2850,8 +2472,8 @@ class _ChatMenuState extends State<_ChatMenu> {
+@@ -2851,8 +2473,8 @@ class _ChatMenuState extends State<_ChatMenu> {
            key: chatButtonKey,
            svg: 'assets/chat.svg',
            ffi: widget.ffi,
@@ -2994,7 +2985,7 @@ index 725be58..fa0c6f1 100644
            menuChildrenGetter: (_) => [textChat(), voiceCall()]);
      }
    }
-@@ -2862,8 +2484,8 @@ class _ChatMenuState extends State<_ChatMenu> {
+@@ -2863,8 +2485,8 @@ class _ChatMenuState extends State<_ChatMenu> {
        tooltip: 'Text chat',
        key: chatButtonKey,
        onPressed: _textChatOnPressed,
@@ -3005,7 +2996,7 @@ index 725be58..fa0c6f1 100644
      );
    }
  
-@@ -2954,8 +2576,8 @@ class _VoiceCallMenu extends StatelessWidget {
+@@ -2955,8 +2577,8 @@ class _VoiceCallMenu extends StatelessWidget {
              return _IconSubmenuButton(
                tooltip: 'Voice call',
                svg: 'assets/voice_call.svg',
@@ -3016,7 +3007,7 @@ index 725be58..fa0c6f1 100644
                menuChildrenGetter: menuChildrenGetter,
                ffi: ffi,
              );
-@@ -2997,33 +2619,10 @@ class _RecordMenu extends StatelessWidget {
+@@ -2998,33 +2620,10 @@ class _RecordMenu extends StatelessWidget {
        onPressed: () => recordingModel.toggle(),
        color: recordingModel.start
            ? _ToolbarTheme.redColor
@@ -3052,7 +3043,7 @@ index 725be58..fa0c6f1 100644
      );
    }
  }
-@@ -3309,380 +2908,6 @@ class RdoMenuButton<T> extends StatelessWidget {
+@@ -3310,380 +2909,6 @@ class RdoMenuButton<T> extends StatelessWidget {
    }
  }
  
@@ -3433,7 +3424,7 @@ index 725be58..fa0c6f1 100644
  class InputModeMenu {
    final String key;
    final String menu;
-@@ -3755,73 +2980,3 @@ class EdgeThicknessControl extends StatelessWidget {
+@@ -3756,73 +2981,3 @@ class EdgeThicknessControl extends StatelessWidget {
      return slider;
    }
  }
@@ -3508,7 +3499,7 @@ index 725be58..fa0c6f1 100644
 -  }
 -}
 diff --git a/flutter/lib/desktop/widgets/tabbar_widget.dart b/flutter/lib/desktop/widgets/tabbar_widget.dart
-index 76c9316..4be1eb0 100644
+index fb0d12a..10bc236 100644
 --- a/flutter/lib/desktop/widgets/tabbar_widget.dart
 +++ b/flutter/lib/desktop/widgets/tabbar_widget.dart
 @@ -10,6 +10,7 @@ import 'package:flutter_hbb/common.dart';
@@ -3604,7 +3595,7 @@ index 76c9316..4be1eb0 100644
            );
          } else {
            return Offstage();
-@@ -605,138 +606,200 @@ class _DesktopTabState extends State<DesktopTab>
+@@ -605,140 +606,206 @@ class _DesktopTabState extends State<DesktopTab>
              controller.tabType == DesktopTabType.install);
    }
  
@@ -3624,8 +3615,10 @@ index 76c9316..4be1eb0 100644
 -                        _lastClickTime = current;
 -                        if (elapsed < bind.getDoubleClickTime()) {
 -                          // onDoubleTap
--                          toggleMaximize(isMainWindow)
--                              .then((value) => stateGlobal.setMaximized(value));
+-                          toggleMaximize(isMainWindow).then((value) {
+-                            // See WindowActionPanelState._toggleMaximize().
+-                            if (!isLinux) stateGlobal.setMaximized(value);
+-                          });
 -                        }
 -                      }
 -                    : (isIncomingHomePage ? () {} : null), // Keep tap recognizer for Windows touch.
@@ -3724,8 +3717,10 @@ index 76c9316..4be1eb0 100644
 +                _lastClickTime = current;
 +                if (elapsed < bind.getDoubleClickTime()) {
 +                  // onDoubleTap
-+                  toggleMaximize(isMainWindow)
-+                      .then((value) => stateGlobal.setMaximized(value));
++                  toggleMaximize(isMainWindow).then((value) {
++                    // See _WindowButtons._toggleMaximize().
++                    if (!isLinux) stateGlobal.setMaximized(value);
++                  });
 +                }
 +              }
 +            : (isIncomingHomePage
@@ -3866,6 +3861,10 @@ index 76c9316..4be1eb0 100644
 +
 +  void _toggleMaximize() {
 +    toggleMaximize(isMainWindow).then((maximize) {
++      // On Linux the compositor may keep the state (Hyprland configures every
++      // tiled window as maximized), and GTK reports the state it does apply
++      // through onWindowMaximize/onWindowUnmaximize.
++      if (isLinux) return;
 +      // update state for sub window, wc.unmaximize/maximize() will not invoke onWindowMaximize/Unmaximize
 +      stateGlobal.setMaximized(maximize);
 +    });
@@ -3919,7 +3918,7 @@ index 76c9316..4be1eb0 100644
        this.labelGetter})
        : super(key: key);
  
-@@ -779,68 +842,9 @@ class WindowActionPanelState extends State<WindowActionPanel> {
+@@ -781,72 +848,9 @@ class WindowActionPanelState extends State<WindowActionPanel> {
            }
          }),
          if (widget.tail != null) widget.tail!,
@@ -3981,6 +3980,10 @@ index 76c9316..4be1eb0 100644
 -
 -  void _toggleMaximize() {
 -    toggleMaximize(widget.isMainWindow).then((maximize) {
+-      // On Linux the compositor may keep the state (Hyprland configures every
+-      // tiled window as maximized), and GTK reports the state it does apply
+-      // through onWindowMaximize/onWindowUnmaximize.
+-      if (isLinux) return;
 -      // update state for sub window, wc.unmaximize/maximize() will not invoke onWindowMaximize/Unmaximize
 -      stateGlobal.setMaximized(maximize);
 -    });
@@ -3988,7 +3991,7 @@ index 76c9316..4be1eb0 100644
  }
  
  void startDragging(bool isMainWindow) {
-@@ -939,7 +943,6 @@ class _ListView extends StatelessWidget {
+@@ -945,7 +949,6 @@ class _ListView extends StatelessWidget {
    final LabelGetter? labelGetter;
    final double? maxLabelWidth;
    final Color? selectedTabBackgroundColor;
@@ -3996,7 +3999,7 @@ index 76c9316..4be1eb0 100644
    final Color? unSelectedTabBackgroundColor;
  
    Rx<DesktopTabState> get state => controller.state;
-@@ -953,7 +956,6 @@ class _ListView extends StatelessWidget {
+@@ -959,7 +962,6 @@ class _ListView extends StatelessWidget {
      this.maxLabelWidth,
      this.selectedTabBackgroundColor,
      this.unSelectedTabBackgroundColor,
@@ -4004,7 +4007,7 @@ index 76c9316..4be1eb0 100644
    });
  
    /// Check whether to show ListView
-@@ -1024,8 +1026,7 @@ class _ListView extends StatelessWidget {
+@@ -1030,8 +1032,7 @@ class _ListView extends StatelessWidget {
                      selectedTabBackgroundColor: selectedTabBackgroundColor ??
                          MyTheme.tabbar(context).selectedTabBackgroundColor,
                      unSelectedTabBackgroundColor: unSelectedTabBackgroundColor,
@@ -4014,7 +4017,7 @@ index 76c9316..4be1eb0 100644
                  );
                  return GestureDetector(
                    onPanStart: (e) {},
-@@ -1051,7 +1052,6 @@ class _Tab extends StatefulWidget {
+@@ -1057,7 +1058,6 @@ class _Tab extends StatefulWidget {
    final double? maxLabelWidth;
    final Color? selectedTabBackgroundColor;
    final Color? unSelectedTabBackgroundColor;
@@ -4022,7 +4025,7 @@ index 76c9316..4be1eb0 100644
  
    const _Tab({
      Key? key,
-@@ -1070,7 +1070,6 @@ class _Tab extends StatefulWidget {
+@@ -1076,7 +1076,6 @@ class _Tab extends StatefulWidget {
      this.maxLabelWidth,
      this.selectedTabBackgroundColor,
      this.unSelectedTabBackgroundColor,
@@ -4030,7 +4033,7 @@ index 76c9316..4be1eb0 100644
    }) : super(key: key);
  
    @override
-@@ -1156,8 +1155,6 @@ class _TabState extends State<_Tab> with RestorationMixin {
+@@ -1162,8 +1161,6 @@ class _TabState extends State<_Tab> with RestorationMixin {
    @override
    Widget build(BuildContext context) {
      bool isSelected = widget.index == widget.selected;
@@ -4039,7 +4042,7 @@ index 76c9316..4be1eb0 100644
      RxBool hover = restoreHover.value.obs;
      return Ink(
        child: InkWell(
-@@ -1167,49 +1164,25 @@ class _TabState extends State<_Tab> with RestorationMixin {
+@@ -1173,49 +1170,25 @@ class _TabState extends State<_Tab> with RestorationMixin {
          },
          onTap: () => widget.onTap(),
          child: Container(
@@ -4108,7 +4111,7 @@ index 76c9316..4be1eb0 100644
        ),
      );
    }
-@@ -1441,10 +1414,6 @@ class _TabDropDownButtonState extends State<_TabDropDownButton> {
+@@ -1447,10 +1420,6 @@ class _TabDropDownButtonState extends State<_TabDropDownButton> {
    }
  }
  
@@ -4119,7 +4122,7 @@ index 76c9316..4be1eb0 100644
  class TabbarTheme extends ThemeExtension<TabbarTheme> {
    final Color? selectedTabIconColor;
    final Color? unSelectedTabIconColor;
-@@ -1469,29 +1438,20 @@ class TabbarTheme extends ThemeExtension<TabbarTheme> {
+@@ -1475,29 +1444,20 @@ class TabbarTheme extends ThemeExtension<TabbarTheme> {
        required this.closeHoverColor,
        required this.selectedTabBackgroundColor});
  
@@ -4161,10 +4164,10 @@ index 76c9316..4be1eb0 100644
    @override
    ThemeExtension<TabbarTheme> copyWith({
 diff --git a/flutter/pubspec.yaml b/flutter/pubspec.yaml
-index 49bd597..bdef0be 100644
+index 54d6f22..3ce28fa 100644
 --- a/flutter/pubspec.yaml
 +++ b/flutter/pubspec.yaml
-@@ -159,6 +159,16 @@ flutter:
+@@ -162,6 +162,16 @@ flutter:
      - assets/
  
    fonts:
@@ -4199,6 +4202,44 @@ index 21325d1..0f25cc3 100644
          ),
        ),
      ));
+diff --git a/flutter/test/linux_compositor_maximized_test.dart b/flutter/test/linux_compositor_maximized_test.dart
+index 970344f..d734fc9 100644
+--- a/flutter/test/linux_compositor_maximized_test.dart
++++ b/flutter/test/linux_compositor_maximized_test.dart
+@@ -12,6 +12,8 @@ class _Binding extends Fake implements RustdeskImpl {
+   @override
+   bool isIncomingOnly({dynamic hint}) => false;
+   @override
++  int getDoubleClickTime({dynamic hint}) => 500;
++  @override
+   String translate(
+           {required String name, required String locale, dynamic hint}) =>
+       name;
+@@ -42,19 +44,16 @@ void main() {
+     await tester.pumpWidget(MaterialApp(
+       theme: ThemeData(extensions: const [TabbarTheme.light]),
+       home: Material(
+-        child: WindowActionPanel(
+-          isMainWindow: true,
+-          state: controller.state,
+-          tabController: controller,
+-          invisibleTabKeys: <String>[].obs,
+-        ),
++        child: DesktopTab(controller: controller),
+       ),
+     ));
+ 
+-    await tester.tap(find.byIcon(IconFont.restore));
++    // The bar asks the window for its state half a second after it opened.
++    await tester.pump(const Duration(seconds: 1));
++    await tester.tap(find.byTooltip('Restore'));
+     await tester.pumpAndSettle();
+ 
+     expect(requests, ['unmaximize']);
+-    expect(find.byIcon(IconFont.restore), findsOneWidget);
++    expect(find.byTooltip('Restore'), findsOneWidget);
+   }, skip: !isLinux);
+ }
 diff --git a/flutter/test/remote_id_autocomplete_test.dart b/flutter/test/remote_id_autocomplete_test.dart
 index 41aac0d..3855362 100644
 --- a/flutter/test/remote_id_autocomplete_test.dart
@@ -4445,7 +4486,7 @@ index b9afb41..020815b 100644
              return Ok(());
          }
 diff --git a/src/client.rs b/src/client.rs
-index f66099d..2d9cb4b 100644
+index 833cc57..72e44f2 100644
 --- a/src/client.rs
 +++ b/src/client.rs
 @@ -112,6 +112,8 @@ pub const SEC30: Duration = Duration::from_secs(30);
@@ -4457,7 +4498,7 @@ index f66099d..2d9cb4b 100644
  const MAX_DECODE_FAIL_COUNTER: usize = 3;
  
  pub const LOGIN_MSG_PASSWORD_EMPTY: &str = "Empty Password";
-@@ -3398,15 +3400,19 @@ impl LoginConfigHandler {
+@@ -3408,15 +3410,19 @@ impl LoginConfigHandler {
                  quality
              };
              msg.custom_image_quality = quality << 8;
@@ -4487,10 +4528,10 @@ index f66099d..2d9cb4b 100644
          let view_only = self.get_toggle_option("view-only");
          if view_only {
 diff --git a/src/client/io_loop.rs b/src/client/io_loop.rs
-index 5fb8699..c5fc140 100644
+index f0f5d1a..23e647b 100644
 --- a/src/client/io_loop.rs
 +++ b/src/client/io_loop.rs
-@@ -99,6 +99,7 @@ pub struct Remote<T: InvokeUiSession> {
+@@ -102,6 +102,7 @@ pub struct Remote<T: InvokeUiSession> {
      peer_info: ParsedPeerInfo,
      video_threads: HashMap<usize, VideoThread>,
      last_auto_fps: Option<usize>,
@@ -4498,7 +4539,7 @@ index 5fb8699..c5fc140 100644
      chroma: Arc<RwLock<Option<Chroma>>>,
      last_record_state: bool,
      sent_close_reason: bool,
-@@ -153,6 +154,7 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -157,6 +158,7 @@ impl<T: InvokeUiSession> Remote<T> {
              peer_info: Default::default(),
              video_threads: Default::default(),
              last_auto_fps: None,
@@ -4506,7 +4547,7 @@ index 5fb8699..c5fc140 100644
              chroma: Default::default(),
              last_record_state: false,
              sent_close_reason: false,
-@@ -1576,9 +1578,9 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -1621,9 +1623,9 @@ impl<T: InvokeUiSession> Remote<T> {
          });
          let custom_fps = self.handler.lc.read().unwrap().custom_fps.clone();
          let custom_fps = custom_fps.lock().unwrap().clone();
@@ -4519,7 +4560,7 @@ index 5fb8699..c5fc140 100644
          }
          let inactive_threshold = 15;
          let max_queue_len = self
-@@ -1597,65 +1599,41 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -1642,65 +1644,41 @@ impl<T: InvokeUiSession> Remote<T> {
          let Some(min_decode_fps) = min_decode_fps else {
              return;
          };
@@ -4620,7 +4661,7 @@ index 5fb8699..c5fc140 100644
          }
          // send refresh
          for (display, thread) in self.video_threads.iter_mut() {
-@@ -3160,10 +3138,83 @@ impl RemoveJob {
+@@ -3277,10 +3255,83 @@ impl RemoveJob {
  struct FpsControl {
      refresh_times: usize,
      last_refresh_instant: Option<Instant>,
@@ -4705,7 +4746,7 @@ index 5fb8699..c5fc140 100644
  struct VideoThread {
      video_queue: Arc<RwLock<ArrayQueue<VideoFrame>>>,
      video_sender: MediaSender,
-@@ -3287,6 +3338,86 @@ mod tests {
+@@ -3404,6 +3455,86 @@ mod tests {
      }
  }
  
@@ -4793,7 +4834,7 @@ index 5fb8699..c5fc140 100644
  mod cursor_dedupe_tests {
      use super::*;
 diff --git a/src/common.rs b/src/common.rs
-index b017dd1..64c297f 100644
+index 57f4106..5d1ad92 100644
 --- a/src/common.rs
 +++ b/src/common.rs
 @@ -1067,15 +1067,17 @@ pub fn is_modifier(evt: &KeyEvent) -> bool {
@@ -4891,7 +4932,7 @@ index b017dd1..64c297f 100644
  }
  
  #[inline]
-@@ -2466,7 +2473,9 @@ pub fn create_symmetric_key_msg(their_pk_b: [u8; 32]) -> (Bytes, Bytes, secretbo
+@@ -2484,7 +2491,9 @@ pub fn create_symmetric_key_msg(their_pk_b: [u8; 32]) -> (Bytes, Bytes, secretbo
  
  #[inline]
  pub fn using_public_server() -> bool {
@@ -4902,7 +4943,7 @@ index b017dd1..64c297f 100644
  }
  
  pub struct ThrottledInterval {
-@@ -3129,7 +3138,7 @@ mod tests {
+@@ -3147,7 +3156,7 @@ mod tests {
  
      #[test]
      fn parses_stable_rustdesk_release_url() {
@@ -4911,7 +4952,7 @@ index b017dd1..64c297f 100644
  
          assert_eq!(release_id_from_update_url(update_url).unwrap(), "v1.4.6");
          assert_eq!(display_version_from_release_id("v1.4.6").unwrap(), "1.4.6");
-@@ -3142,23 +3151,33 @@ mod tests {
+@@ -3160,23 +3169,33 @@ mod tests {
      #[test]
      fn rejects_untrusted_release_urls_and_unstable_versions() {
          for update_url in [
@@ -4958,7 +4999,7 @@ index b017dd1..64c297f 100644
          }
      }
 diff --git a/src/lang/vi.rs b/src/lang/vi.rs
-index 1b65b62..9a280b6 100644
+index 9368589..e8eb24f 100644
 --- a/src/lang/vi.rs
 +++ b/src/lang/vi.rs
 @@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
@@ -4971,10 +5012,10 @@ index 1b65b62..9a280b6 100644
          ("preset_password_warning", "Cảnh báo mật khẩu thiết lập sẵn"),
          ("Security Alert", "Cảnh báo bảo mật"),
 diff --git a/src/platform/windows.rs b/src/platform/windows.rs
-index ade1629..7cfd113 100644
+index e378264..a9d8319 100644
 --- a/src/platform/windows.rs
 +++ b/src/platform/windows.rs
-@@ -1682,7 +1682,7 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
+@@ -1678,7 +1678,7 @@ pub fn install_me(options: &str, path: String, silent: bool, debug: bool) -> Res
      let mut version_major = "0";
      let mut version_minor = "0";
      let mut version_build = "0";
@@ -4983,7 +5024,7 @@ index ade1629..7cfd113 100644
      if versions.len() > 0 {
          version_major = versions[0];
      }
-@@ -3589,7 +3589,7 @@ pub fn update_me(debug: bool) -> ResultType<()> {
+@@ -3602,7 +3602,7 @@ pub fn update_me(debug: bool) -> ResultType<()> {
      let mut version_major = "0";
      let mut version_minor = "0";
      let mut version_build = "0";
@@ -4993,7 +5034,7 @@ index ade1629..7cfd113 100644
          version_major = versions[0];
      }
 diff --git a/src/rendezvous_mediator.rs b/src/rendezvous_mediator.rs
-index 1b07201..aa57741 100644
+index abb2774..166f446 100644
 --- a/src/rendezvous_mediator.rs
 +++ b/src/rendezvous_mediator.rs
 @@ -289,6 +289,15 @@ pub(crate) fn reset_needs_deploy_notification() {
@@ -5012,7 +5053,7 @@ index 1b07201..aa57741 100644
  async fn wait_for_retry(delay: f32, restarted: tokio::sync::futures::Notified<'_>) {
      select! {
          _ = sleep(delay) => {}
-@@ -638,8 +647,11 @@ impl RendezvousMediator {
+@@ -651,8 +660,11 @@ impl RendezvousMediator {
          let host = check_port(&host, RENDEZVOUS_PORT);
          log::info!("start tcp: {}", hbb_common::websocket::check_ws(&host));
          let mut conn = connect_tcp(host.clone(), CONNECT_TIMEOUT).await?;
@@ -5026,7 +5067,7 @@ index 1b07201..aa57741 100644
          let mut rz = Self {
              addr: conn.local_addr().into_target_addr()?,
              host: host.clone(),
-@@ -699,6 +711,7 @@ impl RendezvousMediator {
+@@ -712,6 +724,7 @@ impl RendezvousMediator {
              || Config::is_proxy()
              || use_ws()
              || crate::is_udp_disabled()
@@ -5048,7 +5089,7 @@ index 96ffa63..50d9ffd 100644
  const MIN_AUTO_FPS: u32 = 5;
  
 diff --git a/src/server/video_service.rs b/src/server/video_service.rs
-index a13aebb..a2d2ebe 100644
+index 5801dd9..c7d0d57 100644
 --- a/src/server/video_service.rs
 +++ b/src/server/video_service.rs
 @@ -69,6 +69,8 @@ mod static_refresh;
@@ -5060,7 +5101,7 @@ index a13aebb..a2d2ebe 100644
  const DXGI_RECOVERY_WINDOW: Duration = Duration::from_secs(10);
  #[cfg(windows)]
  const DXGI_RECOVERY_FRAME_GRACE: Duration = Duration::from_secs(2);
-@@ -713,6 +715,8 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -717,6 +719,8 @@ fn run(vs: VideoService) -> ResultType<()> {
      let mut frame_controller = VideoFrameController::new(display_idx);
  
      let start = time::Instant::now();
@@ -5069,7 +5110,7 @@ index a13aebb..a2d2ebe 100644
      let mut last_check_displays = time::Instant::now();
      #[cfg(windows)]
      let mut try_gdi = 1;
-@@ -815,8 +819,10 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -819,8 +823,10 @@ fn run(vs: VideoService) -> ResultType<()> {
  
          let time = now - start;
          let ms = (time.as_secs() * 1000 + time.subsec_millis() as u64) as i64;
@@ -5080,7 +5121,7 @@ index a13aebb..a2d2ebe 100644
                  repeat_encode_counter = 0;
                  if frame.valid() {
                      let screenshot_key = (vs.source, display_idx);
-@@ -882,6 +888,7 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -886,6 +892,7 @@ fn run(vs: VideoService) -> ResultType<()> {
                          capture_height,
                      )?;
                      static_refresh.on_frame_encoded(&result);
@@ -5088,7 +5129,7 @@ index a13aebb..a2d2ebe 100644
                      frame_controller.set_send(now, result.send_conn_ids);
                      send_counter += 1;
                  }
-@@ -906,7 +913,9 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -910,7 +917,9 @@ fn run(vs: VideoService) -> ResultType<()> {
                      .unwrap_or(true)
                  {
                      if try_gdi > 0 && !c.is_gdi() {
@@ -5099,7 +5140,7 @@ index a13aebb..a2d2ebe 100644
                              c.set_gdi();
                              try_gdi = 0;
                              log::info!("No image, fall back to gdi");
-@@ -1006,6 +1015,10 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -1010,6 +1019,10 @@ fn run(vs: VideoService) -> ResultType<()> {
              }
          }
  
@@ -5110,7 +5151,7 @@ index a13aebb..a2d2ebe 100644
          let mut fetched_conn_ids = HashSet::new();
          let timeout_millis = 3_000u64;
          let wait_begin = Instant::now();
-@@ -1020,18 +1033,99 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -1024,18 +1037,99 @@ fn run(vs: VideoService) -> ResultType<()> {
              }
          }
          DISPLAY_CONN_IDS.lock().unwrap().remove(&display_idx);

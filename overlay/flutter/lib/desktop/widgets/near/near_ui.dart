@@ -166,7 +166,6 @@ class NearTap extends StatelessWidget {
     Widget w = Material(
       color: color ?? Colors.transparent,
       borderRadius: radius,
-      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         onDoubleTap: onDoubleTap,
