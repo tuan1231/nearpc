@@ -6,7 +6,7 @@ on:
         description: ID of a successful "Build NearPC (Windows)" run
         required: true
       tag:
-        description: Release tag, for example v1.5.5-1
+        description: Release tag, the version in Cargo.toml after a v, for example v1.5.5-6
         required: true
 permissions:
   contents: write
@@ -29,13 +29,27 @@ jobs:
           fi
           gh run download "$RUN_ID" --name NearPC-windows-x64 --dir out
           exe="NearPC-$TAG-x64.exe" # the tag tells the builds of one version apart
-          mv out/NearPC-*.exe "out/$exe"
+          # The app compares its own version with the tag to find out whether it is up to date.
+          if [ ! -f "out/NearPC-${TAG#v}-x64.exe" ]; then
+            echo "::error::Tag $TAG does not match the build: $(ls out)"; exit 1
+          fi
+          mv "out/NearPC-${TAG#v}-x64.exe" "out/$exe"
           sum=$(sha256sum "out/$exe" | cut -d' ' -f1)
           kind=$(file -b "out/$exe")
           case "$kind" in PE32*) ;; *) echo "::error::$exe is not a Windows program: $kind"; exit 1;; esac
+          # What an installed app reads to update itself, see src/updater in RustDesk.
+          jq -n --arg tag "$TAG" --arg repo "$GH_REPO" --arg exe "$exe" --argjson size "$(stat -c %s "out/$exe")" --arg sum "$sum" '{
+            schema_version: 1, app: "nearpc", package_id: "nearpc",
+            version: ($tag | ltrimstr("v")), release_id: $tag, published_at: (now | todate),
+            url: "https://github.com/\($repo)/releases/tag/\($tag)",
+            artifacts: [{platform: "windows", arch: "x86_64", format: "exe", file_name: $exe,
+              url: "https://github.com/\($repo)/releases/download/\($tag)/\($exe)", size: $size, sha256: $sum}]
+          }' > out/nearpc-update.json
           cat > notes.md <<NOTES
           Bản Windows 64-bit. Tải \`$exe\` và cài trên cả hai máy.
 
+          - Giao diện mới: xanh dương đậm và trắng, kiểu kính mờ, thanh điều khiển thu gọn thành chip hoặc icon
+          - Hai chế độ Mượt (144 FPS) và Nét (60 FPS, màu chuẩn), đổi ngay khi đang điều khiển
           - FPS mặc định 144, chỉnh được tới 240
           - Đã gắn sẵn máy chủ, không cần điền tay
           - Thoát hoặc gỡ RustDesk gốc trước khi dùng, vì hai app có thể trùng ID
@@ -46,4 +60,4 @@ jobs:
 
           Phát triển từ [RustDesk](https://github.com/rustdesk/rustdesk) 1.5.5, giấy phép AGPL-3.0. Mã thay đổi nằm trong repo này tại commit $sha.
           NOTES
-          gh release create "$TAG" "out/$exe" out/LICENSE --target "$sha" --title "NearPC $TAG" --notes-file notes.md --prerelease
+          gh release create "$TAG" "out/$exe" out/nearpc-update.json out/LICENSE --target "$sha" --title "NearPC $TAG" --notes-file notes.md --latest
