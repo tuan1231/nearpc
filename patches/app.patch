@@ -12445,6 +12445,19 @@ index 0127e0d..51ab5a9 100644
  #ProductVersion = ""
  
  [target.'cfg(target_os="windows")'.build-dependencies]
+diff --git a/libs/scrap/Cargo.toml b/libs/scrap/Cargo.toml
+index 0c0f00e..0826efc 100644
+--- a/libs/scrap/Cargo.toml
++++ b/libs/scrap/Cargo.toml
+@@ -38,7 +38,7 @@ serde = {version="1.0", features=["derive"]}
+ [dependencies.winapi]
+ version = "0.3"
+ default-features = true
+-features = ["dxgi", "dxgi1_2", "dxgi1_5", "dxgi1_6", "d3d11", "winuser", "winerror", "errhandlingapi", "libloaderapi"]
++features = ["dxgi", "dxgi1_2", "dxgi1_5", "dxgi1_6", "d3d11", "winuser", "winerror", "errhandlingapi", "libloaderapi", "handleapi", "processthreadsapi", "securitybaseapi", "winbase"]
+ 
+ [target.'cfg(target_os = "macos")'.dependencies]
+ block = "0.1"
 diff --git a/libs/scrap/src/common/dxgi.rs b/libs/scrap/src/common/dxgi.rs
 index eabfc06..023250a 100644
 --- a/libs/scrap/src/common/dxgi.rs
@@ -12478,10 +12491,18 @@ index 1670020..0dc665d 100644
      fn device(&self) -> AdapterDevice;
  
 diff --git a/libs/scrap/src/dxgi/mod.rs b/libs/scrap/src/dxgi/mod.rs
-index b9afb41..020815b 100644
+index b9afb41..0831171 100644
 --- a/libs/scrap/src/dxgi/mod.rs
 +++ b/libs/scrap/src/dxgi/mod.rs
-@@ -58,6 +58,7 @@ pub struct Capturer {
+@@ -3,6 +3,7 @@ pub mod gdi;
+ pub use gdi::CapturerGDI;
+ pub mod hdr;
+ pub mod mag;
++mod priority;
+ 
+ use winapi::{
+     shared::{
+@@ -58,6 +59,7 @@ pub struct Capturer {
      fastlane: bool,
      surface: ComPtr<IDXGISurface>,
      texture: ComPtr<ID3D11Texture2D>,
@@ -12489,7 +12510,15 @@ index b9afb41..020815b 100644
      width: usize,
      height: usize,
      rotated: Vec<u8>,
-@@ -176,6 +177,7 @@ impl Capturer {
+@@ -100,6 +102,7 @@ impl Capturer {
+                 )
+             });
+             if res.is_ok() {
++                unsafe { priority::raise(device) };
+                 wrap_hresult(unsafe { (*display.adapter.0).GetDesc1(&mut adapter_desc1) })
+             } else {
+                 res
+@@ -176,6 +179,7 @@ impl Capturer {
                  && desc.ModeDesc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT,
              surface: ComPtr(ptr::null_mut()),
              texture: ComPtr(ptr::null_mut()),
@@ -12497,7 +12526,7 @@ index b9afb41..020815b 100644
              width: display.width() as usize,
              height: display.height() as usize,
              display,
-@@ -455,21 +457,40 @@ impl Capturer {
+@@ -455,21 +459,40 @@ impl Capturer {
          Ok(())
      }
  
@@ -12549,7 +12578,7 @@ index b9afb41..020815b 100644
  
          #[allow(invalid_value)]
          let mut rect = mem::MaybeUninit::uninit().assume_init();
-@@ -605,23 +626,40 @@ impl Capturer {
+@@ -605,23 +628,40 @@ impl Capturer {
          }
      }
  
@@ -12601,7 +12630,7 @@ index b9afb41..020815b 100644
  
              let mut texture: *mut ID3D11Texture2D = ptr::null_mut();
              (*frame.0).QueryInterface(
-@@ -637,6 +675,9 @@ impl Capturer {
+@@ -637,6 +677,9 @@ impl Capturer {
                  let converted = self.tonemap(self.texture.0, &frame_desc)?;
                  (*converted).AddRef();
                  self.texture = ComPtr(converted);
@@ -12611,7 +12640,7 @@ index b9afb41..020815b 100644
              }
  
              let mut final_texture = self.texture.0 as *mut c_void;
-@@ -721,7 +762,7 @@ impl Capturer {
+@@ -721,7 +764,7 @@ impl Capturer {
          }
      }
  
@@ -12677,7 +12706,7 @@ index c4649a9..099c592 100644
  
  #[inline]
 diff --git a/src/client/io_loop.rs b/src/client/io_loop.rs
-index f0f5d1a..58fccd6 100644
+index f0f5d1a..2338803 100644
 --- a/src/client/io_loop.rs
 +++ b/src/client/io_loop.rs
 @@ -102,6 +102,7 @@ pub struct Remote<T: InvokeUiSession> {
@@ -12866,7 +12895,7 @@ index f0f5d1a..58fccd6 100644
                          if video_queue.force_push(vf).is_some() {
                              drop(video_queue);
                              self.handler.refresh_video(display as _);
-@@ -3277,8 +3281,91 @@ impl RemoveJob {
+@@ -3277,8 +3281,107 @@ impl RemoveJob {
  struct FpsControl {
      refresh_times: usize,
      last_refresh_instant: Option<Instant>,
@@ -12896,9 +12925,10 @@ index f0f5d1a..58fccd6 100644
 +#[derive(Debug, Default)]
 +struct FpsLimiter {
 +    fps: usize,
-+    hold: u8,     // seconds before climbing again
-+    failures: u8, // backlogs in a row, each doubles the wait
-+    steady: u8,   // seconds without a backlog
++    hold: u8,       // seconds before climbing again
++    failures: u8,   // backlogs in a row, each doubles the wait
++    steady: u8,     // seconds without a backlog
++    settled: usize, // the rate before the last climb, 0 if the last second was no climb
 +}
 +
 +impl FpsLimiter {
@@ -12919,9 +12949,20 @@ index f0f5d1a..58fccd6 100644
 +            return self.fps;
 +        }
 +        self.fps = self.fps.min(s.cap);
-+        // Frames arrive in bunches, so a few of them waiting is not a backlog: allow 50 ms.
-+        let backlog = s.queued > (self.fps / 20).max(2);
-+        if backlog {
++        // Frames arrive in bunches, so a few of them waiting is not a backlog: allow 50 ms. A
++        // network that stalls for a moment delivers a bigger bunch, but then some frame of that
++        // second still found nothing ahead of it. That is no reason to slow the decoder down.
++        // It shows within a second which of the two it is: until then only undo the last climb.
++        let bunch = s.queued > (self.fps / 20).max(2);
++        let stands = s.waiting >= 2 || s.queued > self.fps;
++        let settled = std::mem::take(&mut self.settled);
++        if bunch && !stands {
++            if settled > 0 {
++                self.fps = self.fps.min(settled);
++            }
++            return self.fps;
++        }
++        if bunch {
 +            self.steady = 0;
 +            self.failures = (self.failures + 1).min(5);
 +            self.hold = 2 << self.failures; // 4 to 64 seconds
@@ -12945,6 +12986,7 @@ index f0f5d1a..58fccd6 100644
 +        }
 +        // A step at a time: the GPU takes a moment to clock up.
 +        let step = (self.fps + (self.fps / 4).max(3)).min(s.cap);
++        let before = self.fps;
 +        if self.hold > 0 {
 +            self.hold -= 1;
 +            // Only back to the speed that was measured.
@@ -12954,12 +12996,15 @@ index f0f5d1a..58fccd6 100644
 +        } else if measured > self.fps || s.real_fps * 10 >= self.fps * 8 {
 +            self.fps = step;
 +        }
++        if self.fps > before {
++            self.settled = before;
++        }
 +        self.fps
 +    }
  }
  
  struct VideoThread {
-@@ -3404,6 +3491,114 @@ mod tests {
+@@ -3404,6 +3507,141 @@ mod tests {
      }
  }
  
@@ -12983,6 +13028,7 @@ index f0f5d1a..58fccd6 100644
 +            let frame_ms = busy_ms + (idle_ms - busy_ms) * (1.0 - (busy * 1.5).min(1.0));
 +            let arrived = if fps == 0 { 15 } else { fps.min(content) } as f64;
 +            let done = (queue + arrived).min(1000.0 / frame_ms);
++            let before = queue;
 +            queue += arrived - done;
 +            busy = done * frame_ms / 1000.0;
 +            shown.push(done as usize);
@@ -12993,7 +13039,7 @@ index f0f5d1a..58fccd6 100644
 +                real_fps: arrived as usize,
 +                // Even a healthy link delivers frames in bunches.
 +                queued: queue as usize + sec % 3,
-+                waiting: queue as usize,
++                waiting: queue.min(before) as usize,
 +                direct: true,
 +                restarted: sec == 0,
 +            });
@@ -13059,6 +13105,32 @@ index f0f5d1a..58fccd6 100644
 +        }
 +        assert!(queue <= 1, "{queue}");
 +        assert!(mean(&shown) >= 142, "{shown:?}");
++    }
++
++    #[test]
++    fn a_network_stall_does_not_lower_the_rate() {
++        let mut l = FpsLimiter {
++            fps: 144,
++            ..Default::default()
++        };
++        let mut sample = |queued, waiting| {
++            l.next(FpsSample {
++                cap: 144,
++                decode_fps: 100, // a GPU that is not busy
++                real_fps: 144,
++                queued,
++                waiting,
++                direct: true,
++                restarted: false,
++            })
++        };
++        // 200 ms worth of frames come in at once, right before the sample is taken.
++        for _ in 0..5 {
++            assert_eq!(sample(29, 0), 144);
++            assert_eq!(sample(1, 0), 144);
++        }
++        // The same number that stays is a decoder that is too slow.
++        assert!(sample(29, 20) <= 90);
 +    }
 +
 +    #[test]

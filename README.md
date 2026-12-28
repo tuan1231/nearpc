@@ -15,6 +15,8 @@ NearPC không phải sản phẩm của RustDesk.
 - App chỉ dùng tiếng Việt và một tông màu; bỏ các mục chọn ngôn ngữ, sáng/tối, tài khoản và phím tắt của RustDesk
 - Cửa sổ điều khiển không có thanh tiêu đề: mọi nút nằm trong một island kính mờ nhỏ ở mép trên, đưa chuột vào thì mở ra, kéo để dời cửa sổ, cất được thành icon
 - Thông số cho biết trễ ở khâu nào: mạng, chờ giải mã hay giải mã; máy xem tự xả hàng khung hình đang chờ để hình không bị trễ dồn
+- Mạng khựng một nhịp không còn bị hiểu nhầm là giải mã chậm, nên FPS không bị ghìm xuống nhiều giây
+- Máy bị điều khiển xin Windows ưu tiên card đồ họa cho việc quay và nén hình, để game chiếm hết card không làm hình khựng
 - Hai chế độ Mượt (144 FPS) và Nét (60 FPS, màu 4:4:4), nhớ riêng cho từng máy
 - Tự cập nhật từ Releases của repo này thay vì của RustDesk. Repo phải để công khai thì app mới thấy bản mới
 - Tên và icon riêng
