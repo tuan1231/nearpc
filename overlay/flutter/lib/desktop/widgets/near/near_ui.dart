@@ -54,21 +54,6 @@ class Near {
     end: Alignment.bottomCenter,
     colors: [Color(0xFF17409B), Color(0xFF0F2F7A)],
   );
-
-  /// Surfaces that float over the remote screen. Slightly see-through but never
-  /// blurred: a blur there would be recomputed on every video frame.
-  static final floating = BoxDecoration(
-    gradient: const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [Color(0xF02252BA), Color(0xF00E2A70)],
-    ),
-    border: Border.all(color: const Color(0x61FFFFFF)),
-    boxShadow: const [
-      BoxShadow(
-          color: Color(0x6B06153A), blurRadius: 28, offset: Offset(0, 10)),
-    ],
-  );
 }
 
 enum NearIcons {
@@ -245,6 +230,7 @@ class NearIconButton extends StatelessWidget {
   final double width;
   final double height;
   final double radius;
+  final double size;
   final bool filled;
   final bool active;
 
@@ -256,6 +242,7 @@ class NearIconButton extends StatelessWidget {
     this.width = 40,
     this.height = 40,
     this.radius = 10,
+    this.size = 18,
     this.filled = false,
     this.active = false,
   }) : super(key: key);
@@ -272,7 +259,7 @@ class NearIconButton extends StatelessWidget {
         child: SizedBox(
           width: width,
           height: height,
-          child: Center(child: NearIcon(icon)),
+          child: Center(child: NearIcon(icon, size: size)),
         ),
       );
 }

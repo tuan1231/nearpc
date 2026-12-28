@@ -13,7 +13,8 @@ NearPC không phải sản phẩm của RustDesk.
 - Đăng ký với máy chủ gắn sẵn qua TCP, vì máy chủ không nhận được UDP. Cần bản máy chủ trong thư mục `server`
 - Giao diện riêng ở mọi cửa sổ trên máy tính: xanh dương đậm và trắng, thanh tiêu đề kiểu macOS, chọn máy ở cột trái rồi bấm Kết nối
 - App chỉ dùng tiếng Việt và một tông màu; bỏ các mục chọn ngôn ngữ, sáng/tối, tài khoản và phím tắt của RustDesk
-- Thanh điều khiển nằm gọn trên thanh tiêu đề; khi toàn màn hình thì nổi, tự thu thành chip và thu tiếp được thành icon
+- Cửa sổ điều khiển không có thanh tiêu đề: mọi nút nằm trong một island kính mờ nhỏ ở mép trên, đưa chuột vào thì mở ra, kéo để dời cửa sổ, cất được thành icon
+- Thông số cho biết trễ ở khâu nào: mạng, chờ giải mã hay giải mã; máy xem tự xả hàng khung hình đang chờ để hình không bị trễ dồn
 - Hai chế độ Mượt (144 FPS) và Nét (60 FPS, màu 4:4:4), nhớ riêng cho từng máy
 - Tự cập nhật từ Releases của repo này thay vì của RustDesk. Repo phải để công khai thì app mới thấy bản mới
 - Tên và icon riêng
@@ -22,7 +23,7 @@ NearPC không phải sản phẩm của RustDesk.
 Tab **Actions** → **Build NearPC (Windows)** → **Run workflow**. Tải file ở mục **Artifacts** khi xong.
 
 ## Phát hành
-1. Tăng số cuối của `version` trong `Cargo.toml` và `Cargo.lock` (nằm trong `patches/app.patch`), ví dụ `1.5.5-8`. App so số này để biết có bản mới, và mỗi bản RustDesk gốc dùng được tới `-9`.
+1. Tăng số cuối của `version` trong `Cargo.toml` và `Cargo.lock` (nằm trong `patches/app.patch`), ví dụ `1.5.5-9`. App so số này để biết có bản mới, và mỗi bản RustDesk gốc dùng được tới `-9`.
 2. Build, rồi chạy **Publish release from a build** với tag là `v` cộng số đó.
 
 Mã giao diện riêng nằm ở `overlay/flutter/lib/desktop/widgets/near`. Font Inter (`overlay/flutter/assets/fonts`) theo giấy phép OFL.

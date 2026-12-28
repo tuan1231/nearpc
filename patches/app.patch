@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index b9711f1..b7c40d9 100644
+index b9711f1..932641c 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -7059,7 +7059,7 @@ dependencies = [
@@ -7,19 +7,19 @@ index b9711f1..b7c40d9 100644
  [[package]]
  name = "rustdesk"
 -version = "1.5.5"
-+version = "1.5.5-7"
++version = "1.5.5-8"
  dependencies = [
   "android-wakelock",
   "android_logger",
 diff --git a/Cargo.toml b/Cargo.toml
-index a1a3db3..afcf09e 100644
+index a1a3db3..34b12a4 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -1,6 +1,6 @@
  [package]
  name = "rustdesk"
 -version = "1.5.5"
-+version = "1.5.5-7"
++version = "1.5.5-8"
  authors = ["rustdesk <info@rustdesk.com>"]
  edition = "2021"
  build= "build.rs"
@@ -848,6 +848,29 @@ index 3de149a..1fda134 100644
                    onPressed: () {
                      setState(() {
                        passwordVisible = !passwordVisible;
+diff --git a/flutter/lib/common/widgets/overlay.dart b/flutter/lib/common/widgets/overlay.dart
+index fc21ef8..cae0dc5 100644
+--- a/flutter/lib/common/widgets/overlay.dart
++++ b/flutter/lib/common/widgets/overlay.dart
+@@ -3,6 +3,7 @@ import 'package:debounce_throttle/debounce_throttle.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter_hbb/common.dart';
+ import 'package:flutter_hbb/models/platform_model.dart';
++import 'package:flutter_hbb/desktop/widgets/near/near_session.dart';
+ import 'package:get/get.dart';
+ import 'package:provider/provider.dart';
+ 
+@@ -587,7 +588,9 @@ class QualityMonitor extends StatelessWidget {
+       child: Consumer<QualityMonitorModel>(
+           builder: (context, qualityMonitorModel, child) => qualityMonitorModel
+                   .show
+-              ? Container(
++              ? isDesktop
++                  ? NearStats(qualityMonitorModel.data)
++                  : Container(
+                   constraints: BoxConstraints(maxWidth: 200),
+                   padding: const EdgeInsets.all(8),
+                   color: MyTheme.canvasColor.withAlpha(150),
 diff --git a/flutter/lib/common/widgets/toolbar.dart b/flutter/lib/common/widgets/toolbar.dart
 index c229559..171060f 100644
 --- a/flutter/lib/common/widgets/toolbar.dart
@@ -8424,7 +8447,7 @@ index 771353f..15dd18b 100644
        // global keyboard shortcuts work even if the user never opens the
        // toolbar menu. The returned list is intentionally discarded — the
 diff --git a/flutter/lib/desktop/pages/remote_tab_page.dart b/flutter/lib/desktop/pages/remote_tab_page.dart
-index ef0efe0..bf1d72d 100644
+index ef0efe0..91a8888 100644
 --- a/flutter/lib/desktop/pages/remote_tab_page.dart
 +++ b/flutter/lib/desktop/pages/remote_tab_page.dart
 @@ -10,6 +10,7 @@ import 'package:flutter_hbb/consts.dart';
@@ -8453,7 +8476,34 @@ index ef0efe0..bf1d72d 100644
          }
          WindowController.fromWindowId(params['windowId'])
              .setTitle(getWindowNameWithId(id));
-@@ -136,14 +141,21 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
+@@ -114,6 +119,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
+   @override
+   void initState() {
+     super.initState();
++    stateGlobal.controlsFloat = _controlsFloat;
+ 
+     if (!_isScreenRectSet) {
+       Future.delayed(Duration.zero, () {
+@@ -129,6 +135,18 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
+     }
+   }
+ 
++  /// One machine that is ready to use needs no bar. While there are dialogs to
++  /// answer, or the pointer is locked, the window has to stay movable.
++  bool _controlsFloat() {
++    final ffi = _near.value?.ffi;
++    final tabs = tabController.state.value.tabs;
++    return ffi != null &&
++        tabs.length == 1 &&
++        (tabs[0].page as RemotePage).toolbarState.hide.isFalse &&
++        ffi.ffiModel.pi.isSet.isTrue &&
++        ffi.inputModel.relativeMouseMode.isFalse;
++  }
++
+   @override
+   Widget build(BuildContext context) {
+     final child = Scaffold(
+@@ -136,14 +154,21 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
        body: DesktopTab(
          controller: tabController,
          onWindowCloseButton: handleWindowCloseButton,
@@ -8477,7 +8527,7 @@ index ef0efe0..bf1d72d 100644
          pageViewBuilder: (pageView) => pageView,
          labelGetter: DesktopTab.tablabelGetter,
          tabBuilder: (key, icon, label, themeConf) => Obx(() {
-@@ -269,6 +281,18 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
+@@ -269,6 +294,18 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
        ),
      ]);
  
@@ -9297,10 +9347,61 @@ index 4b41cf0..77a3ece 100644
    }
  
 diff --git a/flutter/lib/desktop/pages/view_camera_tab_page.dart b/flutter/lib/desktop/pages/view_camera_tab_page.dart
-index 332165b..591f60c 100644
+index 332165b..408c7d8 100644
 --- a/flutter/lib/desktop/pages/view_camera_tab_page.dart
 +++ b/flutter/lib/desktop/pages/view_camera_tab_page.dart
-@@ -136,8 +136,7 @@ class _ViewCameraTabPageState extends State<ViewCameraTabPage> {
+@@ -9,6 +9,7 @@ import 'package:flutter_hbb/common/shared_state.dart';
+ import 'package:flutter_hbb/common/widgets/dialog.dart';
+ import 'package:flutter_hbb/consts.dart';
+ import 'package:flutter_hbb/models/input_model.dart';
++import 'package:flutter_hbb/models/model.dart';
+ import 'package:flutter_hbb/models/state_model.dart';
+ import 'package:flutter_hbb/desktop/pages/view_camera_page.dart';
+ import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
+@@ -50,6 +51,9 @@ class _ViewCameraTabPageState extends State<ViewCameraTabPage> {
+   bool _isScreenRectSet = false;
+   int? _display;
+ 
++  /// The session of the selected tab.
++  final _ffi = Rxn<FFI>();
++
+   var connectionMap = RxList<Widget>.empty(growable: true);
+ 
+   _ViewCameraTabPageState(Map<String, dynamic> params) {
+@@ -70,6 +74,7 @@ class _ViewCameraTabPageState extends State<ViewCameraTabPage> {
+         if (viewCameraPage is ViewCameraPage) {
+           final ffi = viewCameraPage.ffi;
+           bind.setCurSessionId(sessionId: ffi.sessionId);
++          _ffi.value = ffi;
+         }
+         WindowController.fromWindowId(params['windowId'])
+             .setTitle(getWindowNameWithId(id));
+@@ -114,6 +119,7 @@ class _ViewCameraTabPageState extends State<ViewCameraTabPage> {
+   @override
+   void initState() {
+     super.initState();
++    stateGlobal.controlsFloat = _controlsFloat;
+ 
+     if (!_isScreenRectSet) {
+       Future.delayed(Duration.zero, () {
+@@ -129,6 +135,16 @@ class _ViewCameraTabPageState extends State<ViewCameraTabPage> {
+     }
+   }
+ 
++  /// See ConnectionTabPage.
++  bool _controlsFloat() {
++    final ffi = _ffi.value;
++    final tabs = tabController.state.value.tabs;
++    return ffi != null &&
++        tabs.length == 1 &&
++        ffi.ffiModel.pi.isSet.isTrue &&
++        (tabs[0].page as ViewCameraPage).toolbarState.hide.isFalse;
++  }
++
+   @override
+   Widget build(BuildContext context) {
+     final child = Scaffold(
+@@ -136,8 +152,7 @@ class _ViewCameraTabPageState extends State<ViewCameraTabPage> {
        body: DesktopTab(
          controller: tabController,
          onWindowCloseButton: handleWindowCloseButton,
@@ -9311,7 +9412,7 @@ index 332165b..591f60c 100644
          labelGetter: DesktopTab.tablabelGetter,
          tabBuilder: (key, icon, label, themeConf) => Obx(() {
 diff --git a/flutter/lib/desktop/widgets/remote_toolbar.dart b/flutter/lib/desktop/widgets/remote_toolbar.dart
-index 4a7fb6d..957169d 100644
+index 4a7fb6d..96d2d51 100644
 --- a/flutter/lib/desktop/widgets/remote_toolbar.dart
 +++ b/flutter/lib/desktop/widgets/remote_toolbar.dart
 @@ -10,10 +10,8 @@ import 'package:flutter_hbb/common/widgets/toolbar.dart';
@@ -9560,7 +9661,7 @@ index 4a7fb6d..957169d 100644
 -  static Color hoverInactiveColor = Colors.grey[850]!;
 +
 +  /// The usual button, over the navy of the row of menus.
-+  static const Color plainColor = Color(0x24FFFFFF);
++  static const Color plainColor = Color(0x14FFFFFF);
 +  static const Color hoverPlainColor = Color(0x3DFFFFFF);
 +  static const Color inactiveColor = plainColor;
 +  static const Color hoverInactiveColor = hoverPlainColor;
@@ -9571,28 +9672,24 @@ index 4a7fb6d..957169d 100644
 -  static const double height = 20.0;
    static const double dividerHeight = 12.0;
  
-   static const double buttonSize = 32;
+-  static const double buttonSize = 32;
++  static const double buttonSize = 30;
    static const double buttonHMargin = 2;
-   static const double buttonVMargin = 6;
-   static const double iconRadius = 8;
+-  static const double buttonVMargin = 6;
+-  static const double iconRadius = 8;
 -  static const double elevation = 3;
 -
 -  static double dividerSpaceToAction = isWindows ? 8 : 14;
- 
+-
 -  static double menuBorderRadius = isWindows ? 5.0 : 7.0;
 -  static EdgeInsets menuPadding = isWindows
 -      ? EdgeInsets.fromLTRB(4, 12, 4, 12)
 -      : EdgeInsets.fromLTRB(6, 14, 6, 14);
 -  static const double menuButtonBorderRadius = 3.0;
-+  static const double dividerSpaceToAction = 9;
- 
+-
 -  static Color borderColor(BuildContext context) =>
 -      MyTheme.color(context).border3 ?? MyTheme.border;
-+  static const double menuBorderRadius = 12;
-+  static const EdgeInsets menuPadding =
-+      EdgeInsets.symmetric(horizontal: 6, vertical: 14);
-+  static const double menuButtonBorderRadius = 8;
- 
+-
 -  static Color? dividerColor(BuildContext context) =>
 -      MyTheme.color(context).divider;
 -
@@ -9601,6 +9698,16 @@ index 4a7fb6d..957169d 100644
 -          width: 1,
 -          color: borderColor(context),
 -        )),
++  static const double buttonVMargin = 4;
++  static const double iconRadius = 15;
++
++  static const double dividerSpaceToAction = 9;
++
++  static const double menuBorderRadius = 12;
++  static const EdgeInsets menuPadding =
++      EdgeInsets.symmetric(horizontal: 6, vertical: 14);
++  static const double menuButtonBorderRadius = 8;
++
 +  static MenuStyle defaultMenuStyle(BuildContext context) => const MenuStyle(
 +        backgroundColor: MaterialStatePropertyAll(Color(0xFF163A8C)),
 +        surfaceTintColor: MaterialStatePropertyAll(Colors.transparent),
@@ -9640,7 +9747,7 @@ index 4a7fb6d..957169d 100644
  }
  
  typedef DismissFunc = void Function();
-@@ -460,374 +231,259 @@ class RemoteToolbar extends StatefulWidget {
+@@ -460,462 +231,387 @@ class RemoteToolbar extends StatefulWidget {
  }
  
  class _RemoteToolbarState extends State<RemoteToolbar> {
@@ -9666,41 +9773,48 @@ index 4a7fb6d..957169d 100644
 -  bool _pendingDockingOptionSync = false;
 -  int _dockingOptionSyncSerial = 0;
 -  int _dragEpoch = 0;
--
--  int get windowId => stateGlobal.windowId;
 +  static const _optionPlaceX = 'nearpc-bar-x';
 +  static const _optionPlaceY = 'nearpc-icon-y';
 +  static const _optionIcon = 'nearpc-rest-as-icon';
+ 
+-  int get windowId => stateGlobal.windowId;
++  /// How long the pointer has to stay on the island before it opens, so that
++  /// passing over it does nothing.
++  static const _openAfter = Duration(milliseconds: 250);
  
 -  void _setFullscreen(bool v) {
 -    stateGlobal.setFullscreen(v);
 -    // stateGlobal.fullscreen is RxBool now, no need to call setState.
 -    // setState(() {});
 -  }
-+  /// How long the full bar stays once the pointer has left it.
-+  static const _restAfter = Duration(seconds: 4);
++  /// How long it stays open once the pointer has left it.
++  static const _restAfter = Duration(milliseconds: 700);
++  static const _restAfterMenu = Duration(milliseconds: 2500);
  
 -  RxBool get collapse => widget.state.collapse;
 -  RxBool get hide => widget.state.hide;
 -  bool get pin => widget.state.pin;
-+  late final NearSession _near = NearSession.of(widget.ffi);
-+  late final Worker _fullscreenWorker;
-+  Timer? _restTimer;
-+  bool _hovered = false;
++  /// How long it shows itself at first.
++  static const _introduction = Duration(seconds: 3);
  
 -  PeerInfo get pi => widget.ffi.ffiModel.pi;
 -  FfiModel get ffiModel => widget.ffi.ffiModel;
-+  /// Places along the top edge and the right edge, 0 to 1.
-+  final _x = 0.5.obs;
-+  final _y = 0.5.obs;
++  /// Distance to the top of the picture.
++  static const _top = 6.0;
  
 -  triggerAutoHide() => _debouncerHide.value = _debouncerHide.value + 1;
-+  /// Whether the controls rest as an icon instead of a chip.
-+  final _restAsIcon = false.obs;
++  late final NearSession _near = NearSession.of(widget.ffi);
++  late final Worker _fullscreenWorker;
++  late final Worker _dropdownWorker;
++  Timer? _openTimer;
++  Timer? _restTimer;
++  bool _hovered = false;
  
 -  void _minimize() async =>
 -      await WindowController.fromWindowId(windowId).minimize();
-+  final _barKey = GlobalKey();
++  /// Places along the top edge and the right edge, 0 to 1.
++  final _x = 0.5.obs;
++  final _y = 0.5.obs;
  
 -  Future<void> _syncDockingOptions({required bool force}) async {
 -    final syncSerial = ++_dockingOptionSyncSerial;
@@ -9728,7 +9842,9 @@ index 4a7fb6d..957169d 100644
 -      _pendingDockingOptionSync = false;
 -      return;
 -    }
--
++  /// Whether the controls rest as an icon instead of a chip.
++  final _restAsIcon = false.obs;
+ 
 -    final savedFraction = await bind.sessionGetOption(
 -        sessionId: widget.ffi.sessionId, arg: kOptionRemoteMenubarFraction);
 -    // Backward compat: legacy horizontal-only position.
@@ -9754,7 +9870,8 @@ index 4a7fb6d..957169d 100644
 -      savedFractionForNextEdge = cached.fraction.toString();
 -      keepCurrentPosition = true;
 -    }
--
++  final _islandKey = GlobalKey();
+ 
 -    final rawFraction = _toolbarRawFraction(
 -      multiEdgeEnabled: multiEdgeEnabled,
 -      edge: nextEdge,
@@ -9817,17 +9934,20 @@ index 4a7fb6d..957169d 100644
 -  void _markToolbarDragEpoch() {
 -    ++_dragEpoch;
 -  }
--
++  /// Whether the island also stands in for the bar of the window.
++  bool get _replacesBar =>
++      stateGlobal.fullscreen.isTrue || stateGlobal.hidesTabBar;
+ 
 -  void _syncDockingOptionsAfterDragIfNeeded() {
 -    if (!_pendingDockingOptionSync) return;
 -    WidgetsBinding.instance.addPostFrameCallback((_) async {
 -      await _syncDockingOptions(force: false);
 -    });
 -  }
-+  /// The window of a remote desktop has the controls in its own bar.
++  /// The bar of a window with several machines has the controls in it, but not
++  /// those of a camera.
 +  bool get _floating =>
-+      stateGlobal.fullscreen.isTrue ||
-+      widget.ffi.connType != ConnType.defaultConn;
++      _replacesBar || widget.ffi.connType != ConnType.defaultConn;
  
    @override
    initState() {
@@ -9858,6 +9978,10 @@ index 4a7fb6d..957169d 100644
 -      widget.state.init(widget.ffi.sessionId);
 +      await widget.state.init(widget.ffi.sessionId);
 +      if (mounted) _appear();
++    });
++    _fullscreenWorker = ever(stateGlobal.fullscreen, (_) => _appear());
++    _dropdownWorker = ever(_near.dropdown, (bool open) {
++      if (!open) _restLater();
      });
 -
 -    _debouncerHide = Debouncer<int>(
@@ -9866,7 +9990,6 @@ index 4a7fb6d..957169d 100644
 -      initialValue: 0,
 -    );
 -
-+    _fullscreenWorker = ever(stateGlobal.fullscreen, (_) => _appear());
      widget.onEnterOrLeaveImageSetter(identityHashCode(this), (enter) {
 -      if (enter) {
 -        triggerAutoHide();
@@ -9874,7 +9997,7 @@ index 4a7fb6d..957169d 100644
 -      } else {
 -        _isCursorOverImage = false;
 -      }
-+      if (enter) _restLater();
++      if (enter && _restTimer?.isActive != true) _restLater();
      });
    }
  
@@ -9883,42 +10006,62 @@ index 4a7fb6d..957169d 100644
 -    super.didUpdateWidget(oldWidget);
 -    WidgetsBinding.instance.addPostFrameCallback((_) async {
 -      await _syncDockingOptions(force: false);
--    });
 +  dispose() {
++    _openTimer?.cancel();
 +    _restTimer?.cancel();
 +    _fullscreenWorker.dispose();
++    _dropdownWorker.dispose();
 +    widget.onEnterOrLeaveImageCleaner(identityHashCode(this));
 +    super.dispose();
++  }
++
++  /// A new picture shows the controls for a moment, unless the user prefers
++  /// them out of the way.
++  void _appear() {
++    _near.panel.value = false;
++    _near.menus.value = false;
++    if (widget.state.initialized.isFalse) return;
++    collapse.value = _restAsIcon.value ||
++        bind.sessionGetToggleOptionSync(
++            sessionId: widget.ffi.sessionId, arg: kOptionCollapseToolbar);
++    _restLater(_introduction);
++  }
++
++  void _restLater([Duration? after]) {
++    _restTimer?.cancel();
++    if (collapse.isTrue || !_floating) return;
++    final busy = _near.panel.isTrue || _near.menus.isTrue;
++    _restTimer = Timer(after ?? (busy ? _restAfterMenu : _restAfter), () {
++      if (!mounted ||
++          !_floating ||
++          _hovered ||
++          widget.state.pin ||
++          _near.dropdown.isTrue) {
++        return;
++      }
++      _near.panel.value = false;
++      _near.menus.value = false;
++      collapse.value = true;
+     });
    }
  
 -  _debouncerHideProc(int v) {
 -    if (!pin && collapse.isFalse && _isCursorOverImage && _dragging.isFalse) {
-+  /// Entering full screen shows the whole bar for a moment, unless the user
-+  /// prefers it out of the way.
-+  void _appear() {
-+    _near.panel.value = false;
-+    _near.menus.value = false;
-+    if (!_floating || widget.state.initialized.isFalse) return;
-+    collapse.value = _restAsIcon.value ||
-+        bind.sessionGetToggleOptionSync(
-+            sessionId: widget.ffi.sessionId, arg: kOptionCollapseToolbar);
++  void _open() {
++    _openTimer?.cancel();
++    collapse.value = false;
 +    _restLater();
 +  }
 +
-+  void _restLater() {
-+    _restTimer?.cancel();
-+    if (collapse.isTrue || !_floating) return;
-+    _restTimer = Timer(_restAfter, () {
-+      if (!mounted ||
-+          _hovered ||
-+          widget.state.pin ||
-+          _near.panel.isTrue ||
-+          _near.menus.isTrue) {
-+        return;
-+      }
++  void _restAs({required bool icon}) {
++    _restAsIcon.value = icon;
++    bind.mainSetLocalOption(key: _optionIcon, value: icon ? 'Y' : 'N');
++    if (icon) {
++      _near.panel.value = false;
++      _near.menus.value = false;
++      _hovered = false;
        collapse.value = true;
--    }
-+    });
+     }
    }
  
 -  @override
@@ -9926,23 +10069,35 @@ index 4a7fb6d..957169d 100644
 -    ++_dockingOptionSyncSerial;
 -    widget.onEnterOrLeaveImageCleaner(identityHashCode(this));
 -    super.dispose();
-+  void _rest({required bool asIcon}) {
-+    _near.panel.value = false;
-+    _near.menus.value = false;
-+    _hovered = false;
-+    _restAsIcon.value = asIcon;
-+    collapse.value = true;
-+    bind.mainSetLocalOption(key: _optionIcon, value: asIcon ? 'Y' : 'N');
-+  }
++  Widget _trackHover({Key? key, bool opens = false, required Widget child}) =>
++      MouseRegion(
++        key: key,
++        onEnter: (e) {
++          _hovered = true;
++          // Not while something is dragged across.
++          if (opens && !e.down && collapse.isTrue) {
++            _openTimer?.cancel();
++            _openTimer = Timer(_openAfter, () {
++              if (mounted && _hovered) _open();
++            });
++          }
++        },
++        onExit: (_) {
++          _hovered = false;
++          _openTimer?.cancel();
++          _restLater();
++        },
++        child: child,
++      );
 +
 +  void _drag(Offset delta) {
 +    final area = context.size;
-+    final bar = _barKey.currentContext?.size;
-+    if (area == null || bar == null) return;
++    final island = _islandKey.currentContext?.size;
++    if (area == null || island == null) return;
 +    double move(double at, double by, double room) =>
 +        room <= 0 ? at : (at + by / room).clamp(0.0, 1.0).toDouble();
-+    _x.value = move(_x.value, delta.dx, area.width - bar.width);
-+    _y.value = move(_y.value, delta.dy, area.height - bar.height);
++    _x.value = move(_x.value, delta.dx, area.width - island.width);
++    _y.value = move(_y.value, delta.dy, area.height - island.height);
 +  }
 +
 +  void _dragEnd(DragEndDetails _) {
@@ -9951,74 +10106,93 @@ index 4a7fb6d..957169d 100644
 +  }
 +
 +  Color _dot() {
-+    final delay =
-+        int.tryParse(widget.ffi.qualityMonitorModel.data.delay ?? '') ?? 0;
-+    return delay > 300
++    final lag = widget.ffi.qualityMonitorModel.data.lagMs ?? 0;
++    return lag > 200
 +        ? Near.danger
-+        : delay > 120
++        : lag > 80
 +            ? Near.warn
 +            : Near.online;
 +  }
 +
-+  Widget _buildFloating() {
++  String _tip() {
++    final lines = [_near.name];
++    final type = ConnectionTypeState.find(widget.id);
++    if (type.isValid()) {
++      lines.add(getConnectionText(
++          type.secure.value == ConnectionType.strSecure,
++          type.direct.value == ConnectionType.strDirect,
++          type.stream_type.value));
++    }
++    return lines.join('\n');
++  }
++
++  Widget _buildIsland() {
++    // Read here, so that the Obx around this follows them.
++    final fullscreen = stateGlobal.fullscreen.isTrue;
++    final replacesBar = _replacesBar;
++    final mode = _near.mode.value;
++    final panel = _near.panel.isTrue;
++    final expanded = collapse.isFalse;
++    final menus = _near.menus.isTrue ? _menuItems() : null;
 +    final cycle = _MonitorCycle(widget.id, widget.ffi);
 +    final canSwitch =
 +        pi.displaysCount.value > 1 && _canSwitchMonitor(widget.id, pi);
-+    final actions = NearFloatActions(
++    final actions = NearIslandActions(
++      onExpand: _open,
 +      onPanel: _near.togglePanel,
 +      onSendFile: widget.ffi.connType == ConnType.defaultConn
 +          ? () => _near.sendFile(context)
 +          : null,
 +      onNextMonitor: canSwitch ? cycle.next : null,
 +      monitorLabel: canSwitch ? '${cycle.label}/${cycle.total}' : '',
-+      onFullscreen: () =>
-+          stateGlobal.setFullscreen(stateGlobal.fullscreen.isFalse),
-+      onMinimize: () =>
-+          WindowController.fromWindowId(stateGlobal.windowId).minimize(),
-+      onChip: () => _rest(asIcon: false),
-+      onIcon: () => _rest(asIcon: true),
-+      onBar: () {
-+        collapse.value = false;
-+        _restLater();
-+      },
-+      onDisconnect: _near.disconnect,
++      onMenus: _near.openMenus,
++      onMenusClosed: () => _near.menus.value = false,
++      onIcon: () => _restAs(icon: true),
++      onDisconnect: replacesBar ? _near.disconnect : null,
++      onMinimize: replacesBar
++          ? () => WindowController.fromWindowId(stateGlobal.windowId).minimize()
++          : null,
++      onFullscreen: replacesBar
++          ? () => stateGlobal.setFullscreen(stateGlobal.fullscreen.isFalse)
++          : null,
 +    );
-+    // Read here, so that the Obx around this follows them.
-+    final fullscreen = stateGlobal.fullscreen.isTrue;
-+    final mode = _near.mode.value;
-+    final panel = _near.panel.isTrue;
-+    final resting = collapse.isTrue;
-+    final asIcon = _restAsIcon.value;
-+    return ListenableBuilder(
-+      listenable: widget.ffi.qualityMonitorModel,
-+      builder: (context, _) {
-+        if (!resting) {
-+          return NearFloatBar(
-+              name: _near.name,
-+              status: _near.statusText,
-+              mode: mode,
-+              onMode: _near.setMode,
-+              panelOpen: panel,
-+              fullscreen: fullscreen,
-+              actions: actions,
-+              onDrag: (d) => _drag(Offset(d.delta.dx, 0)),
-+              onDragEnd: _dragEnd);
-+        }
-+        if (asIcon) {
-+          return NearFloatIcon(
-+              dot: _dot(),
-+              onTap: actions.onBar,
-+              onDrag: (d) => _drag(Offset(0, d.delta.dy)),
-+              onDragEnd: _dragEnd);
-+        }
-+        return NearFloatChip(
-+            name: _near.name,
-+            status: _near.fpsText,
-+            dot: _dot(),
-+            actions: actions,
-+            onDrag: (d) => _drag(Offset(d.delta.dx, 0)),
-+            onDragEnd: _dragEnd);
-+      },
++    return Theme(
++      data: themeData(),
++      child: ListenableBuilder(
++        listenable: widget.ffi.qualityMonitorModel,
++        builder: (context, _) => !expanded && _restAsIcon.value
++            ? NearIslandIcon(
++                dot: _dot(),
++                tip: _tip(),
++                onTap: () {
++                  _restAs(icon: false);
++                  _open();
++                },
++                onDrag: (d) => _drag(Offset(0, d.delta.dy)),
++                onDragEnd: _dragEnd)
++            : NearIsland(
++                name: _near.name,
++                fps: _near.fpsText,
++                lag: _near.lagText,
++                tip: _tip(),
++                dot: _dot(),
++                expanded: expanded,
++                mode: mode,
++                onMode: _near.setMode,
++                panelOpen: panel,
++                fullscreen: fullscreen,
++                menus: menus,
++                actions: actions,
++                // It is also the handle of a window without a bar.
++                onDragStart: replacesBar && !fullscreen
++                    ? (_) => WindowController.fromWindowId(stateGlobal.windowId)
++                        .startDragging()
++                    : null,
++                onDrag: fullscreen || !replacesBar
++                    ? (d) => _drag(Offset(d.delta.dx, 0))
++                    : null,
++                onDragEnd: fullscreen || !replacesBar ? _dragEnd : null),
++      ),
 +    );
    }
  
@@ -10064,8 +10238,9 @@ index 4a7fb6d..957169d 100644
 +      if (widget.state.initialized.isFalse) return const SizedBox.shrink();
 +      final floating = _floating && hide.isFalse;
 +      final asIcon = floating && collapse.isTrue && _restAsIcon.value;
-+      // Below the bar when it floats, else right under the bar of the window.
-+      final below = floating && !asIcon ? 76.0 : 10.0;
++      final below = floating ? _top + NearIsland.height + 8 : 8.0;
++      final along =
++          floating ? Alignment(_x.value * 2 - 1, -1) : Alignment.topRight;
        return Stack(
          fit: StackFit.expand,
          children: [
@@ -10082,45 +10257,38 @@ index 4a7fb6d..957169d 100644
 -          toolbar,
 +          if (floating)
 +            Padding(
-+              padding: asIcon
-+                  ? const EdgeInsets.fromLTRB(0, 12, 12, 12)
-+                  : const EdgeInsets.fromLTRB(12, 12, 12, 0),
++              padding: const EdgeInsets.fromLTRB(8, _top, 8, 8),
 +              child: Align(
-+                alignment: asIcon
-+                    ? Alignment(1, _y.value * 2 - 1)
-+                    : Alignment(_x.value * 2 - 1, -1),
-+                child: MouseRegion(
-+                  key: _barKey,
-+                  onEnter: (_) => _hovered = true,
-+                  onExit: (_) {
-+                    _hovered = false;
-+                    _restLater();
-+                  },
++                alignment: asIcon ? Alignment(1, _y.value * 2 - 1) : along,
++                child: _trackHover(
++                  key: _islandKey,
++                  opens: !asIcon,
 +                  // Shrinks instead of overflowing a narrow window.
 +                  child:
-+                      FittedBox(fit: BoxFit.scaleDown, child: _buildFloating()),
++                      FittedBox(fit: BoxFit.scaleDown, child: _buildIsland()),
 +                ),
 +              ),
 +            ),
 +          if (_near.panel.isTrue)
 +            Positioned(
 +              top: below,
-+              right: 10,
-+              bottom: 10,
++              left: 8,
++              right: 8,
++              bottom: 8,
 +              child: Align(
-+                alignment: Alignment.topRight,
-+                child: SingleChildScrollView(child: NearSessionPanel(_near)),
++                alignment: along,
++                child: _trackHover(
++                    child: SingleChildScrollView(
++                        child: NearSessionPanel(_near, menus: !floating))),
 +              ),
 +            ),
-+          if (_near.menus.isTrue)
++          if (_near.menus.isTrue && !floating)
 +            Positioned(
 +              top: below,
-+              left: 10,
-+              right: 10,
++              left: 8,
++              right: 8,
 +              child: Align(
-+                  alignment:
-+                      floating ? Alignment.topCenter : Alignment.topRight,
-+                  child: _buildMenus(context)),
++                  alignment: Alignment.topRight, child: _buildMenus(context)),
 +            ),
          ],
        );
@@ -10163,8 +10331,22 @@ index 4a7fb6d..957169d 100644
 -          shadowColor: MyTheme.color(context).shadow,
 -          borderRadius: borderRadius,
 -          child: _DraggableShowHide(
--            id: widget.id,
--            ffi: widget.ffi,
++  /// Everything that is not in the panel, one menu per subject.
++  List<Widget> _menuItems() => [
++        if (_floating) _PinMenu(state: widget.state),
++        if (!isWebDesktop) _MobileActionMenu(ffi: widget.ffi),
++        Obx(() => pi.displaysCount.value > 1 && _canSwitchMonitor(widget.id, pi)
++            ? _MonitorMenu(
++                id: widget.id,
++                ffi: widget.ffi,
++                setRemoteState: widget.setRemoteState)
++            : const Offstage()),
++        _ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state),
++        if (bind.mainGetBuildinOption(key: kOptionHideToolbarDisplaySettings) !=
++            'Y')
++          _DisplayMenu(
+             id: widget.id,
+             ffi: widget.ffi,
 -            sessionId: widget.ffi.sessionId,
 -            dragging: _dragging,
 -            fraction: _fraction,
@@ -10181,7 +10363,9 @@ index 4a7fb6d..957169d 100644
 -            setFullscreen: _setFullscreen,
 -            setMinimize: _minimize,
 -            borderRadius: borderRadius,
--          ),
++            state: widget.state,
++            setFullscreen: (v) => stateGlobal.setFullscreen(v),
+           ),
 -        ),
 -      );
 -    });
@@ -10189,9 +10373,7 @@ index 4a7fb6d..957169d 100644
 -
 -  Widget _buildToolbar(
 -      BuildContext context, _ToolbarEdge edge, bool isHorizontal) {
-+  /// Everything that is not in the panel, one menu per subject.
-+  Widget _buildMenus(BuildContext context) {
-     final List<Widget> toolbarItems = [];
+-    final List<Widget> toolbarItems = [];
 -    toolbarItems.add(_PinMenu(state: widget.state));
 -    toolbarItems.add(Obx(() {
 -      final privacyModeState = PrivacyModeState.find(widget.id);
@@ -10204,37 +10386,57 @@ index 4a7fb6d..957169d 100644
 -        return const Offstage();
 -      }
 -    }));
-+    if (_floating) toolbarItems.add(_PinMenu(state: widget.state));
-     if (!isWebDesktop) {
-       toolbarItems.add(_MobileActionMenu(ffi: widget.ffi));
-     }
+-    if (!isWebDesktop) {
+-      toolbarItems.add(_MobileActionMenu(ffi: widget.ffi));
+-    }
 -
-     toolbarItems.add(Obx(() {
+-    toolbarItems.add(Obx(() {
 -      final privacyModeState = PrivacyModeState.find(widget.id);
 -      if ((privacyModeState.isEmpty ||
 -              allowDisplaySwitchInPrivacyMode(pi, privacyModeState.value)) &&
 -          pi.displaysCount.value > 1) {
-+      if (pi.displaysCount.value > 1 && _canSwitchMonitor(widget.id, pi)) {
-         return _MonitorMenu(
-             id: widget.id,
-             ffi: widget.ffi,
+-        return _MonitorMenu(
+-            id: widget.id,
+-            ffi: widget.ffi,
 -            edge: edge,
-             setRemoteState: widget.setRemoteState);
-       } else {
-         return Offstage();
-@@ -842,7 +498,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
-         id: widget.id,
-         ffi: widget.ffi,
-         state: widget.state,
+-            setRemoteState: widget.setRemoteState);
+-      } else {
+-        return Offstage();
+-      }
+-    }));
++        // Do not show keyboard for camera connection type.
++        if (widget.ffi.connType == ConnType.defaultConn &&
++            bind.mainGetBuildinOption(
++                    key: kOptionHideToolbarKeyboardSettings) !=
++                'Y')
++          _KeyboardMenu(id: widget.id, ffi: widget.ffi),
++        _ChatMenu(id: widget.id, ffi: widget.ffi),
++        if (!isWeb) _VoiceCallMenu(id: widget.id, ffi: widget.ffi),
++        if (!isWeb) const _RecordMenu(),
++      ];
+ 
+-    toolbarItems
+-        .add(_ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state));
+-    if (bind.mainGetBuildinOption(key: kOptionHideToolbarDisplaySettings) !=
+-        'Y') {
+-      toolbarItems.add(_DisplayMenu(
+-        id: widget.id,
+-        ffi: widget.ffi,
+-        state: widget.state,
 -        setFullscreen: _setFullscreen,
-+        setFullscreen: (v) => stateGlobal.setFullscreen(v),
-       ));
-     }
-     // Do not show keyboard for camera connection type.
-@@ -856,66 +512,52 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
-       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
-     }
-     if (!isWeb) toolbarItems.add(_RecordMenu());
+-      ));
+-    }
+-    // Do not show keyboard for camera connection type.
+-    if (widget.ffi.connType == ConnType.defaultConn &&
+-        bind.mainGetBuildinOption(key: kOptionHideToolbarKeyboardSettings) !=
+-            'Y') {
+-      toolbarItems.add(_KeyboardMenu(id: widget.id, ffi: widget.ffi));
+-    }
+-    toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
+-    if (!isWeb) {
+-      toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
+-    }
+-    if (!isWeb) toolbarItems.add(_RecordMenu());
 -    toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
 -    final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));
 -    // innerAxis: how the toolbar icons themselves flow.
@@ -10262,44 +10464,39 @@ index 4a7fb6d..957169d 100644
 -              context,
 -              Flex(
 -                direction: innerAxis,
--                mainAxisSize: MainAxisSize.min,
--                children: [
++  /// The menus of a window that has a bar.
++  Widget _buildMenus(BuildContext context) => Theme(
++        data: themeData(),
++        child: NearIslandGlass(
++          radius: NearIsland.height / 2,
++          child: Material(
++            type: MaterialType.transparency,
++            child: SingleChildScrollView(
++              scrollDirection: Axis.horizontal,
++              padding: const EdgeInsets.symmetric(horizontal: 5),
++              child: Row(
+                 mainAxisSize: MainAxisSize.min,
+                 children: [
 -                  spacer,
 -                  ...toolbarItems,
 -                  spacer,
--                ],
--              ),
++                  ..._menuItems(),
++                  NearIconButton(
++                      icon: NearIcons.close,
++                      tooltip: 'Đóng',
++                      width: 32,
++                      height: 30,
++                      radius: 15,
++                      size: 16,
++                      onTap: () => _near.menus.value = false),
+                 ],
+               ),
 -              toolbarBorderRadius),
-+    return Container(
-+      decoration:
-+          Near.floating.copyWith(borderRadius: BorderRadius.circular(18)),
-+      padding: const EdgeInsets.fromLTRB(8, 2, 4, 2),
-+      child: Material(
-+        type: MaterialType.transparency,
-+        child: SingleChildScrollView(
-+          scrollDirection: Axis.horizontal,
-+          child: Theme(
-+            data: themeData(),
-+            child: Row(
-+              mainAxisSize: MainAxisSize.min,
-+              children: [
-+                ...toolbarItems,
-+                const SizedBox(width: 4),
-+                NearIconButton(
-+                    icon: NearIcons.close,
-+                    tooltip: 'Đóng',
-+                    width: 34,
-+                    height: 34,
-+                    onTap: () {
-+                      _near.menus.value = false;
-+                      _restLater();
-+                    }),
-+              ],
 +            ),
 +          ),
          ),
-       ),
-     );
+-      ),
+-    );
 -    final handle = _buildDraggableCollapse(context, edge, isHorizontal);
 -    // The handle hangs off the interior face of the toolbar (away from the
 -    // docked edge), centered along that face by the Flex's default cross-axis
@@ -10312,7 +10509,8 @@ index 4a7fb6d..957169d 100644
 -      mainAxisSize: MainAxisSize.min,
 -      children: children,
 -    );
-   }
+-  }
++      );
  
    ThemeData themeData() {
      return Theme.of(context).copyWith(
@@ -10335,7 +10533,7 @@ index 4a7fb6d..957169d 100644
            shape: MaterialStatePropertyAll(RoundedRectangleBorder(
                borderRadius:
                    BorderRadius.circular(_ToolbarTheme.menuButtonBorderRadius))),
-@@ -923,7 +565,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
+@@ -923,7 +619,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
        ),
        dividerTheme: DividerThemeData(
          space: _ToolbarTheme.dividerSpaceToAction,
@@ -10344,7 +10542,7 @@ index 4a7fb6d..957169d 100644
        ),
        menuBarTheme: MenuBarThemeData(
            style: MenuStyle(
-@@ -932,7 +574,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
+@@ -932,7 +628,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
          shape: MaterialStatePropertyAll(BeveledRectangleBorder()),
        ).copyWith(
                backgroundColor:
@@ -10353,7 +10551,7 @@ index 4a7fb6d..957169d 100644
      );
    }
  }
-@@ -945,7 +587,7 @@ class _PinMenu extends StatelessWidget {
+@@ -945,7 +641,7 @@ class _PinMenu extends StatelessWidget {
    Widget build(BuildContext context) {
      return Obx(
        () => _IconMenuButton(
@@ -10362,7 +10560,7 @@ index 4a7fb6d..957169d 100644
          tooltip: state.pin ? 'Unpin Toolbar' : 'Pin Toolbar',
          onPressed: state.switchPin,
          color:
-@@ -966,7 +608,7 @@ class _MobileActionMenu extends StatelessWidget {
+@@ -966,7 +662,7 @@ class _MobileActionMenu extends StatelessWidget {
    Widget build(BuildContext context) {
      if (!ffi.ffiModel.isPeerAndroid) return Offstage();
      return Obx(() => _IconMenuButton(
@@ -10371,7 +10569,7 @@ index 4a7fb6d..957169d 100644
            tooltip: 'Mobile Actions',
            onPressed: () => ffi.dialogManager.setMobileActionsOverlayVisible(
                !ffi.dialogManager.mobileActionsOverlayVisible.value),
-@@ -1009,69 +651,41 @@ class _MonitorCycle {
+@@ -1009,69 +705,41 @@ class _MonitorCycle {
    }
  }
  
@@ -10463,7 +10661,7 @@ index 4a7fb6d..957169d 100644
      required this.setRemoteState,
    }) : super(key: key);
  
-@@ -1083,31 +697,21 @@ class _MonitorMenu extends StatelessWidget {
+@@ -1083,31 +751,21 @@ class _MonitorMenu extends StatelessWidget {
  
    @override
    Widget build(BuildContext context) {
@@ -10502,7 +10700,7 @@ index 4a7fb6d..957169d 100644
          menuChildrenGetter: (_) => [buildMonitorSubmenuWidget(context)]);
    }
  
-@@ -1141,16 +745,10 @@ class _MonitorMenu extends StatelessWidget {
+@@ -1141,16 +799,10 @@ class _MonitorMenu extends StatelessWidget {
          child: Text(translate('Show displays as individual windows')));
    }
  
@@ -10516,14 +10714,14 @@ index 4a7fb6d..957169d 100644
 -          fontWeight: FontWeight.bold,
 -        ),
 -      );
-+  static const double _wideButton = 72;
++  static const double _wideButton = 64;
 +
 +  Widget _label(String text) =>
 +      Text(text, style: Near.style(13, weight: FontWeight.w600));
  
    List<Widget> buildMonitorList(BuildContext context, bool isMulti) {
      final List<Widget> monitorList = [];
-@@ -1160,12 +758,6 @@ class _MonitorMenu extends StatelessWidget {
+@@ -1160,12 +812,6 @@ class _MonitorMenu extends StatelessWidget {
            RxInt display = CurrentDisplayState.find(id);
  
            final isAllMonitors = i == kAllDisplayValue;
@@ -10536,7 +10734,7 @@ index 4a7fb6d..957169d 100644
            return _IconMenuButton(
              tooltip: isMulti
                  ? ''
-@@ -1181,25 +773,8 @@ class _MonitorMenu extends StatelessWidget {
+@@ -1181,25 +827,8 @@ class _MonitorMenu extends StatelessWidget {
              hoverColor: i == display.value
                  ? _ToolbarTheme.hoverBlueColor
                  : _ToolbarTheme.hoverInactiveColor,
@@ -10564,7 +10762,7 @@ index 4a7fb6d..957169d 100644
              onPressed: () => onPressed(i, pi, isMulti),
            );
          });
-@@ -1213,77 +788,6 @@ class _MonitorMenu extends StatelessWidget {
+@@ -1213,77 +842,6 @@ class _MonitorMenu extends StatelessWidget {
      return monitorList;
    }
  
@@ -10642,7 +10840,7 @@ index 4a7fb6d..957169d 100644
    onPressed(int i, PeerInfo pi, bool isMulti) {
      if (!isMulti) {
        // If show monitors in toolbar(`buildMultiMonitorMenu()`), then the menu will dismiss automatically.
-@@ -1316,9 +820,9 @@ class _ControlMenu extends StatelessWidget {
+@@ -1316,9 +874,9 @@ class _ControlMenu extends StatelessWidget {
    Widget build(BuildContext context) {
      return _IconSubmenuButton(
          tooltip: 'Control Actions',
@@ -10655,7 +10853,7 @@ index 4a7fb6d..957169d 100644
          ffi: ffi,
          menuChildrenGetter: (_) => toolbarControls(context, id, ffi).map((e) {
                if (e.divider) {
-@@ -1820,10 +1324,10 @@ class _DisplayMenuState extends State<_DisplayMenu> {
+@@ -1820,10 +1378,10 @@ class _DisplayMenuState extends State<_DisplayMenu> {
  
      return _IconSubmenuButton(
        tooltip: 'Display Settings',
@@ -10669,7 +10867,7 @@ index 4a7fb6d..957169d 100644
        menuChildrenGetter: menuChildrenGetter,
      );
    }
-@@ -2115,7 +1619,7 @@ class _CustomScaleMenuControlsState
+@@ -2115,7 +1673,7 @@ class _CustomScaleMenuControlsState
                iconSize: 16,
                padding: EdgeInsets.all(1),
                constraints: smallBtnConstraints,
@@ -10678,7 +10876,7 @@ index 4a7fb6d..957169d 100644
                onPressed: () => nudgeScale(-1),
              ),
            ),
-@@ -2126,7 +1630,7 @@ class _CustomScaleMenuControlsState
+@@ -2126,7 +1684,7 @@ class _CustomScaleMenuControlsState
                iconSize: 16,
                padding: EdgeInsets.all(1),
                constraints: smallBtnConstraints,
@@ -10687,7 +10885,7 @@ index 4a7fb6d..957169d 100644
                onPressed: () => nudgeScale(1),
              ),
            ),
-@@ -2581,10 +2085,10 @@ class _KeyboardMenu extends StatelessWidget {
+@@ -2581,10 +2139,10 @@ class _KeyboardMenu extends StatelessWidget {
  
      return _IconSubmenuButton(
          tooltip: 'Keyboard Settings',
@@ -10701,7 +10899,7 @@ index 4a7fb6d..957169d 100644
          menuChildrenGetter: (_) => [
                keyboardMode(),
                localKeyboardType(),
-@@ -2692,7 +2196,7 @@ class _KeyboardMenu extends StatelessWidget {
+@@ -2692,7 +2250,7 @@ class _KeyboardMenu extends StatelessWidget {
          MenuButton(
            child: Text(
                '${translate('Local keyboard type')}: ${KBLayoutType.value}'),
@@ -10710,7 +10908,7 @@ index 4a7fb6d..957169d 100644
            ffi: ffi,
            onPressed: enabled
                ? () => showKBLayoutTypeChooser(localPlatform, ffi.dialogManager)
-@@ -2849,22 +2353,22 @@ class _ChatMenuState extends State<_ChatMenu> {
+@@ -2849,22 +2407,22 @@ class _ChatMenuState extends State<_ChatMenu> {
        return _IconSubmenuButton(
            tooltip: 'Chat',
            key: chatButtonKey,
@@ -10739,7 +10937,7 @@ index 4a7fb6d..957169d 100644
      );
    }
  
-@@ -2954,9 +2458,9 @@ class _VoiceCallMenu extends StatelessWidget {
+@@ -2954,9 +2512,9 @@ class _VoiceCallMenu extends StatelessWidget {
            case VoiceCallStatus.connected:
              return _IconSubmenuButton(
                tooltip: 'Voice call',
@@ -10752,7 +10950,7 @@ index 4a7fb6d..957169d 100644
                menuChildrenGetter: menuChildrenGetter,
                ffi: ffi,
              );
-@@ -2969,7 +2473,7 @@ class _VoiceCallMenu extends StatelessWidget {
+@@ -2969,7 +2527,7 @@ class _VoiceCallMenu extends StatelessWidget {
  
    Widget buildCallWaiting(BuildContext context) {
      return _IconMenuButton(
@@ -10761,7 +10959,7 @@ index 4a7fb6d..957169d 100644
        tooltip: "Waiting",
        onPressed: () => bind.sessionCloseVoiceCall(sessionId: ffi.sessionId),
        color: _ToolbarTheme.redColor,
-@@ -2991,47 +2495,23 @@ class _RecordMenu extends StatelessWidget {
+@@ -2991,47 +2549,23 @@ class _RecordMenu extends StatelessWidget {
          (recordingModel.start || ffi.permissions['recording'] != false);
      if (!visible) return Offstage();
      return _IconMenuButton(
@@ -10813,7 +11011,7 @@ index 4a7fb6d..957169d 100644
    final String tooltip;
    final Color color;
    final Color hoverColor;
-@@ -3042,8 +2522,7 @@ class _IconMenuButton extends StatefulWidget {
+@@ -3042,8 +2576,7 @@ class _IconMenuButton extends StatefulWidget {
    final double? width;
    const _IconMenuButton({
      Key? key,
@@ -10823,7 +11021,7 @@ index 4a7fb6d..957169d 100644
      required this.tooltip,
      required this.color,
      required this.hoverColor,
-@@ -3063,14 +2542,10 @@ class _IconMenuButtonState extends State<_IconMenuButton> {
+@@ -3063,14 +2596,10 @@ class _IconMenuButtonState extends State<_IconMenuButton> {
  
    @override
    Widget build(BuildContext context) {
@@ -10842,7 +11040,7 @@ index 4a7fb6d..957169d 100644
      var button = SizedBox(
        width: widget.width ?? _ToolbarTheme.buttonSize,
        height: _ToolbarTheme.buttonSize,
-@@ -3112,25 +2587,21 @@ class _IconMenuButtonState extends State<_IconMenuButton> {
+@@ -3112,25 +2641,21 @@ class _IconMenuButtonState extends State<_IconMenuButton> {
  
  class _IconSubmenuButton extends StatefulWidget {
    final String tooltip;
@@ -10870,7 +11068,19 @@ index 4a7fb6d..957169d 100644
      this.width,
    }) : super(key: key);
  
-@@ -3148,20 +2619,16 @@ class _IconSubmenuButtonState extends State<_IconSubmenuButton> {
+@@ -3141,6 +2666,11 @@ class _IconSubmenuButton extends StatefulWidget {
+ class _IconSubmenuButtonState extends State<_IconSubmenuButton> {
+   bool hover = false;
+ 
++  void _setDropdown(bool open) {
++    final ffi = widget.ffi;
++    if (ffi != null) NearSession.of(ffi).dropdown.value = open;
++  }
++
+   @override // discard @protected
+   void setState(VoidCallback fn) {
+     super.setState(fn);
+@@ -3148,20 +2678,18 @@ class _IconSubmenuButtonState extends State<_IconSubmenuButton> {
  
    @override
    Widget build(BuildContext context) {
@@ -10893,11 +11103,13 @@ index 4a7fb6d..957169d 100644
 -            menuStyle:
 -                widget.menuStyle ?? _ToolbarTheme.defaultMenuStyle(context),
 +            alignmentOffset: _ToolbarTheme.menuOffset,
++            onOpen: () => _setDropdown(true),
++            onClose: () => _setDropdown(false),
 +            menuStyle: _ToolbarTheme.defaultMenuStyle(context),
              style: _ToolbarTheme.defaultMenuButtonStyle,
              onHover: (value) => setState(() {
                    hover = value;
-@@ -3310,380 +2777,6 @@ class RdoMenuButton<T> extends StatelessWidget {
+@@ -3310,380 +2838,6 @@ class RdoMenuButton<T> extends StatelessWidget {
    }
  }
  
@@ -11278,7 +11490,7 @@ index 4a7fb6d..957169d 100644
  class InputModeMenu {
    final String key;
    final String menu;
-@@ -3756,73 +2849,3 @@ class EdgeThicknessControl extends StatelessWidget {
+@@ -3756,73 +2910,3 @@ class EdgeThicknessControl extends StatelessWidget {
      return slider;
    }
  }
@@ -11353,7 +11565,7 @@ index 4a7fb6d..957169d 100644
 -  }
 -}
 diff --git a/flutter/lib/desktop/widgets/tabbar_widget.dart b/flutter/lib/desktop/widgets/tabbar_widget.dart
-index fb0d12a..332e17b 100644
+index fb0d12a..b84dd9f 100644
 --- a/flutter/lib/desktop/widgets/tabbar_widget.dart
 +++ b/flutter/lib/desktop/widgets/tabbar_widget.dart
 @@ -10,6 +10,7 @@ import 'package:flutter_hbb/common.dart';
@@ -11417,9 +11629,11 @@ index fb0d12a..332e17b 100644
    DesktopTabController get controller => widget.controller;
    RxList<String> get invisibleTabKeys => widget.invisibleTabKeys;
    Debouncer get _scrollDebounce => widget._scrollDebounce;
-@@ -527,22 +533,17 @@ class _DesktopTabState extends State<DesktopTab>
+@@ -526,23 +532,19 @@ class _DesktopTabState extends State<DesktopTab>
+     return Column(children: [
        Obx(() {
          if (stateGlobal.showTabBar.isTrue &&
++            !stateGlobal.hidesTabBar &&
              !(kUseCompatibleUiMode && isHideSingleItem())) {
 -          final showBottomDivider = _showTabBarBottomDivider(tabType);
 -          return SizedBox(
@@ -11449,7 +11663,7 @@ index fb0d12a..332e17b 100644
            );
          } else {
            return Offstage();
-@@ -605,140 +606,207 @@ class _DesktopTabState extends State<DesktopTab>
+@@ -605,140 +607,207 @@ class _DesktopTabState extends State<DesktopTab>
              controller.tabType == DesktopTabType.install);
    }
  
@@ -11773,7 +11987,7 @@ index fb0d12a..332e17b 100644
        this.labelGetter})
        : super(key: key);
  
-@@ -781,72 +849,9 @@ class WindowActionPanelState extends State<WindowActionPanel> {
+@@ -781,72 +850,9 @@ class WindowActionPanelState extends State<WindowActionPanel> {
            }
          }),
          if (widget.tail != null) widget.tail!,
@@ -11846,7 +12060,7 @@ index fb0d12a..332e17b 100644
  }
  
  void startDragging(bool isMainWindow) {
-@@ -945,7 +950,6 @@ class _ListView extends StatelessWidget {
+@@ -945,7 +951,6 @@ class _ListView extends StatelessWidget {
    final LabelGetter? labelGetter;
    final double? maxLabelWidth;
    final Color? selectedTabBackgroundColor;
@@ -11854,7 +12068,7 @@ index fb0d12a..332e17b 100644
    final Color? unSelectedTabBackgroundColor;
  
    Rx<DesktopTabState> get state => controller.state;
-@@ -959,7 +963,6 @@ class _ListView extends StatelessWidget {
+@@ -959,7 +964,6 @@ class _ListView extends StatelessWidget {
      this.maxLabelWidth,
      this.selectedTabBackgroundColor,
      this.unSelectedTabBackgroundColor,
@@ -11862,7 +12076,7 @@ index fb0d12a..332e17b 100644
    });
  
    /// Check whether to show ListView
-@@ -1030,8 +1033,7 @@ class _ListView extends StatelessWidget {
+@@ -1030,8 +1034,7 @@ class _ListView extends StatelessWidget {
                      selectedTabBackgroundColor: selectedTabBackgroundColor ??
                          MyTheme.tabbar(context).selectedTabBackgroundColor,
                      unSelectedTabBackgroundColor: unSelectedTabBackgroundColor,
@@ -11872,7 +12086,7 @@ index fb0d12a..332e17b 100644
                  );
                  return GestureDetector(
                    onPanStart: (e) {},
-@@ -1057,7 +1059,6 @@ class _Tab extends StatefulWidget {
+@@ -1057,7 +1060,6 @@ class _Tab extends StatefulWidget {
    final double? maxLabelWidth;
    final Color? selectedTabBackgroundColor;
    final Color? unSelectedTabBackgroundColor;
@@ -11880,7 +12094,7 @@ index fb0d12a..332e17b 100644
  
    const _Tab({
      Key? key,
-@@ -1076,7 +1077,6 @@ class _Tab extends StatefulWidget {
+@@ -1076,7 +1078,6 @@ class _Tab extends StatefulWidget {
      this.maxLabelWidth,
      this.selectedTabBackgroundColor,
      this.unSelectedTabBackgroundColor,
@@ -11888,7 +12102,7 @@ index fb0d12a..332e17b 100644
    }) : super(key: key);
  
    @override
-@@ -1162,8 +1162,6 @@ class _TabState extends State<_Tab> with RestorationMixin {
+@@ -1162,8 +1163,6 @@ class _TabState extends State<_Tab> with RestorationMixin {
    @override
    Widget build(BuildContext context) {
      bool isSelected = widget.index == widget.selected;
@@ -11897,7 +12111,7 @@ index fb0d12a..332e17b 100644
      RxBool hover = restoreHover.value.obs;
      return Ink(
        child: InkWell(
-@@ -1173,49 +1171,25 @@ class _TabState extends State<_Tab> with RestorationMixin {
+@@ -1173,49 +1172,25 @@ class _TabState extends State<_Tab> with RestorationMixin {
          },
          onTap: () => widget.onTap(),
          child: Container(
@@ -11966,7 +12180,7 @@ index fb0d12a..332e17b 100644
        ),
      );
    }
-@@ -1447,10 +1421,6 @@ class _TabDropDownButtonState extends State<_TabDropDownButton> {
+@@ -1447,10 +1422,6 @@ class _TabDropDownButtonState extends State<_TabDropDownButton> {
    }
  }
  
@@ -11977,7 +12191,7 @@ index fb0d12a..332e17b 100644
  class TabbarTheme extends ThemeExtension<TabbarTheme> {
    final Color? selectedTabIconColor;
    final Color? unSelectedTabIconColor;
-@@ -1475,29 +1445,20 @@ class TabbarTheme extends ThemeExtension<TabbarTheme> {
+@@ -1475,29 +1446,20 @@ class TabbarTheme extends ThemeExtension<TabbarTheme> {
        required this.closeHoverColor,
        required this.selectedTabBackgroundColor});
  
@@ -12018,6 +12232,63 @@ index fb0d12a..332e17b 100644
  
    @override
    ThemeExtension<TabbarTheme> copyWith({
+diff --git a/flutter/lib/models/model.dart b/flutter/lib/models/model.dart
+index f20127f..a30db7c 100644
+--- a/flutter/lib/models/model.dart
++++ b/flutter/lib/models/model.dart
+@@ -3909,6 +3909,20 @@ class QualityMonitorData {
+   String? targetBitrate;
+   String? codecFormat;
+   String? chroma;
++
++  /// How long a frame waits for the decoder, and how long that takes.
++  String? queueMs;
++  String? decodeMs;
++
++  /// Everything measured here: the way to the other machine and back, the wait
++  /// and the decoder. What the other machine and the screen add is not known.
++  int? get lagMs {
++    final network = int.tryParse(delay ?? '');
++    if (network == null) return null;
++    return network +
++        (int.tryParse(queueMs ?? '') ?? 0) +
++        (int.tryParse(decodeMs ?? '') ?? 0);
++  }
+ }
+ 
+ class QualityMonitorModel with ChangeNotifier {
+@@ -3983,6 +3997,12 @@ class QualityMonitorModel with ChangeNotifier {
+       if (evt.containsKey('chroma') && (evt['chroma'] as String).isNotEmpty) {
+         _data.chroma = evt['chroma'];
+       }
++      if ((evt['queue_ms'] ?? '').isNotEmpty) {
++        _data.queueMs = evt['queue_ms'];
++      }
++      if ((evt['decode_ms'] ?? '').isNotEmpty) {
++        _data.decodeMs = evt['decode_ms'];
++      }
+       notifyListeners();
+     } catch (e) {
+       //
+diff --git a/flutter/lib/models/state_model.dart b/flutter/lib/models/state_model.dart
+index 77195d6..ee396a6 100644
+--- a/flutter/lib/models/state_model.dart
++++ b/flutter/lib/models/state_model.dart
+@@ -40,7 +40,13 @@ class StateGlobal {
+   int get windowId => _windowId;
+   RxBool get fullscreen => _fullscreen;
+   bool get isMinimized => _isMinimized;
+-  double get tabBarHeight => fullscreen.isTrue ? 0 : kDesktopRemoteTabBarHeight;
++  double get tabBarHeight =>
++      fullscreen.isTrue || hidesTabBar ? 0 : kDesktopRemoteTabBarHeight;
++
++  /// Set by a window whose controls float over its picture. Tells whether they
++  /// do so now, in place of the bar. Reads observables, for use in an Obx.
++  bool Function()? controlsFloat;
++  bool get hidesTabBar => controlsFloat?.call() ?? false;
+   RxBool get showTabBar => _showTabBar;
+   RxDouble get resizeEdgeSize => _resizeEdgeSize;
+   RxDouble get windowBorderWidth => _windowBorderWidth;
 diff --git a/flutter/pubspec.yaml b/flutter/pubspec.yaml
 index 54d6f22..3ce28fa 100644
 --- a/flutter/pubspec.yaml
@@ -12391,8 +12662,22 @@ index 833cc57..72e44f2 100644
          }
          let view_only = self.get_toggle_option("view-only");
          if view_only {
+diff --git a/src/client/helper.rs b/src/client/helper.rs
+index c4649a9..099c592 100644
+--- a/src/client/helper.rs
++++ b/src/client/helper.rs
+@@ -11,6 +11,9 @@ pub struct QualityStatus {
+     pub target_bitrate: Option<i32>,
+     pub codec_format: Option<CodecFormat>,
+     pub chroma: Option<String>,
++    /// How long a frame waits for the decoder, and how long the decoder takes, in ms.
++    pub queue_ms: Option<u32>,
++    pub decode_ms: Option<u32>,
+ }
+ 
+ #[inline]
 diff --git a/src/client/io_loop.rs b/src/client/io_loop.rs
-index f0f5d1a..23e647b 100644
+index f0f5d1a..58fccd6 100644
 --- a/src/client/io_loop.rs
 +++ b/src/client/io_loop.rs
 @@ -102,6 +102,7 @@ pub struct Remote<T: InvokeUiSession> {
@@ -12411,8 +12696,53 @@ index f0f5d1a..23e647b 100644
              chroma: Default::default(),
              last_record_state: false,
              sent_close_reason: false,
-@@ -1621,9 +1623,9 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -410,6 +412,7 @@ impl<T: InvokeUiSession> Remote<T> {
+                             self.video_threads.iter().for_each(|(_, v)| {
+                                 *v.frame_count.write().unwrap() = 0;
+                             });
++                            let (queue_ms, decode_ms) = self.decode_lag().unzip();
+                             self.fps_control(direct, fps.clone(), &mut peer).await;
+                             let chroma = self.chroma.read().unwrap().clone();
+                             let chroma = match chroma {
+@@ -428,6 +431,8 @@ impl<T: InvokeUiSession> Remote<T> {
+                                 fps,
+                                 chroma,
+                                 codec_format,
++                                queue_ms,
++                                decode_ms,
+                                 ..Default::default()
+                             });
+                         }
+@@ -1602,6 +1607,19 @@ impl<T: InvokeUiSession> Remote<T> {
+         }
+     }
+ 
++    /// How long the last second's frames waited for the slowest decoder, and how long it took
++    /// for each, in ms.
++    fn decode_lag(&self) -> Option<(u32, u32)> {
++        self.video_threads
++            .values()
++            .filter_map(|v| {
++                let fps = (*v.decode_fps.read().unwrap())?.max(1);
++                let waiting = v.fps_control.waiting.unwrap_or_default();
++                Some(((waiting * 1000 / fps) as u32, (1000 / fps) as u32))
++            })
++            .max_by_key(|(queue, decode)| queue + decode)
++    }
++
+     // Currently, this function only considers decoding speed and queue length, not network delay.
+     // The controlled end can consider auto fps as the maximum decoding fps.
+     #[inline]
+@@ -1619,11 +1637,17 @@ impl<T: InvokeUiSession> Remote<T> {
+                 v.fps_control.inactive_counter = 0;
+             }
          });
++        let waiting = self
++            .video_threads
++            .values_mut()
++            .filter_map(|v| v.fps_control.waiting.take())
++            .max()
++            .unwrap_or_default();
          let custom_fps = self.handler.lc.read().unwrap().custom_fps.clone();
          let custom_fps = custom_fps.lock().unwrap().clone();
 -        let mut custom_fps = custom_fps.unwrap_or(30);
@@ -12424,7 +12754,7 @@ index f0f5d1a..23e647b 100644
          }
          let inactive_threshold = 15;
          let max_queue_len = self
-@@ -1642,65 +1644,41 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -1642,65 +1666,42 @@ impl<T: InvokeUiSession> Remote<T> {
          let Some(min_decode_fps) = min_decode_fps else {
              return;
          };
@@ -12505,6 +12835,7 @@ index f0f5d1a..23e647b 100644
 +            decode_fps: min_decode_fps,
 +            real_fps,
 +            queued: max_queue_len,
++            waiting,
 +            direct,
 +            restarted: self.last_auto_fps.is_none(),
 +        });
@@ -12519,26 +12850,38 @@ index f0f5d1a..23e647b 100644
 +            // Send inline so a queued manual FPS update is applied after this decision.
 +            allow_err!(peer.send(&msg).await);
 +            log::info!(
-+                "Set fps to {auto_fps}, received {real_fps}, decoder {min_decode_fps}, queued {max_queue_len}"
++                "Set fps to {auto_fps}, received {real_fps}, decoder {min_decode_fps}, queued {max_queue_len}, waiting {waiting}"
 +            );
 +            self.last_auto_fps = Some(auto_fps);
          }
          // send refresh
          for (display, thread) in self.video_threads.iter_mut() {
-@@ -3277,10 +3255,83 @@ impl RemoveJob {
+@@ -1786,6 +1787,9 @@ impl<T: InvokeUiSession> Remote<T> {
+                             .ok();
+                     } else {
+                         let video_queue = thread.video_queue.read().unwrap();
++                        let ahead = video_queue.len();
++                        let waiting = &mut thread.fps_control.waiting;
++                        *waiting = Some(waiting.map_or(ahead, |v| v.min(ahead)));
+                         if video_queue.force_push(vf).is_some() {
+                             drop(video_queue);
+                             self.handler.refresh_video(display as _);
+@@ -3277,8 +3281,91 @@ impl RemoveJob {
  struct FpsControl {
      refresh_times: usize,
      last_refresh_instant: Option<Instant>,
 -    idle_counter: usize,
      inactive_counter: usize,
- }
- 
++    waiting: Option<usize>, // see FpsSample
++}
++
 +/// What the viewer saw over the last second.
 +struct FpsSample {
 +    cap: usize,        // the frame rate the user asked for
 +    decode_fps: usize, // 1 / the time a frame takes to decode and show
 +    real_fps: usize,   // frames received
 +    queued: usize,     // frames waiting to be decoded
++    waiting: usize,    // the fewest frames that any new one found ahead of it
 +    direct: bool,
 +    restarted: bool, // the user changed the frame rate
 +}
@@ -12588,6 +12931,14 @@ index f0f5d1a..23e647b 100644
 +            self.fps = fps.min(self.fps).max(Self::MIN.min(s.cap));
 +            return self.fps;
 +        }
++        // Every single frame had to wait. A decoder that is just fast enough never gets rid of
++        // such a queue, and all it does is show everything later. Ask for a little less until it
++        // is gone.
++        if s.waiting >= 2 {
++            self.fps = self.fps.saturating_sub(s.waiting * 2 + 2);
++            self.fps = self.fps.max(Self::MIN.min(s.cap));
++            return self.fps;
++        }
 +        self.steady = self.steady.saturating_add(1);
 +        if self.steady >= 60 {
 +            self.failures = 0;
@@ -12605,12 +12956,10 @@ index f0f5d1a..23e647b 100644
 +        }
 +        self.fps
 +    }
-+}
-+
+ }
+ 
  struct VideoThread {
-     video_queue: Arc<RwLock<ArrayQueue<VideoFrame>>>,
-     video_sender: MediaSender,
-@@ -3404,6 +3455,86 @@ mod tests {
+@@ -3404,6 +3491,114 @@ mod tests {
      }
  }
  
@@ -12644,6 +12993,7 @@ index f0f5d1a..23e647b 100644
 +                real_fps: arrived as usize,
 +                // Even a healthy link delivers frames in bunches.
 +                queued: queue as usize + sec % 3,
++                waiting: queue as usize,
 +                direct: true,
 +                restarted: sec == 0,
 +            });
@@ -12682,6 +13032,33 @@ index f0f5d1a..23e647b 100644
 +        let before = l.fps;
 +        let (_, longest) = watch(&mut l, 30, 144, 2, 16.0, 5.5);
 +        assert!(l.fps <= before.max(62) && longest == 0);
++    }
++
++    #[test]
++    fn a_queue_that_does_not_drain_by_itself_is_drained() {
++        let mut l = FpsLimiter {
++            fps: 144,
++            ..Default::default()
++        };
++        // The decoder does 144 a second too, so five frames would wait for good: 35 ms.
++        let (mut queue, mut shown) = (5usize, vec![]);
++        for _ in 0..30 {
++            let arrived = l.fps;
++            let done = (queue + arrived).min(144);
++            queue = queue + arrived - done;
++            shown.push(done);
++            l.next(FpsSample {
++                cap: 144,
++                decode_fps: 144,
++                real_fps: arrived,
++                queued: queue,
++                waiting: queue,
++                direct: true,
++                restarted: false,
++            });
++        }
++        assert!(queue <= 1, "{queue}");
++        assert!(mean(&shown) >= 142, "{shown:?}");
 +    }
 +
 +    #[test]
@@ -12862,6 +13239,25 @@ index 57f4106..5d1ad92 100644
              assert!(display_version_from_release_id(release_id).is_err());
          }
      }
+diff --git a/src/flutter.rs b/src/flutter.rs
+index 2f4efad..20a3dcc 100644
+--- a/src/flutter.rs
++++ b/src/flutter.rs
+@@ -734,6 +734,14 @@ impl InvokeUiSession for FlutterHandler {
+                     &status.codec_format.map_or(NULL, |it| it.to_string()),
+                 ),
+                 ("chroma", &status.chroma.map_or(NULL, |it| it.to_string())),
++                (
++                    "queue_ms",
++                    &status.queue_ms.map_or(NULL, |it| it.to_string()),
++                ),
++                (
++                    "decode_ms",
++                    &status.decode_ms.map_or(NULL, |it| it.to_string()),
++                ),
+             ],
+             &[],
+         );
 diff --git a/src/lang.rs b/src/lang.rs
 index cb20d4e..5eecc88 100644
 --- a/src/lang.rs

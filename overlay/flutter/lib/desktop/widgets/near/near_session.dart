@@ -75,6 +75,9 @@ class NearSession {
   /// The menus with everything else.
   final menus = false.obs;
 
+  /// Whether one of [menus] is open.
+  final dropdown = false.obs;
+
   Future<void>? _loading;
 
   /// Reads the settings, applying the chosen mode first if that is still due.
@@ -250,13 +253,14 @@ class NearSession {
   String get fpsText =>
       ffi.qualityMonitorModel.data.fps == null ? '' : '$_shownFps FPS';
 
-  /// Frame rate and delay. A still screen sends no frames, which is not a fault.
-  String get statusText {
-    final d = ffi.qualityMonitorModel.data;
-    if (d.fps == null) return '';
-    final delay = d.delay == null ? '' : ', trễ ${d.delay} ms';
-    return '$_shownFps FPS$delay';
+  String get lagText {
+    final lag = ffi.qualityMonitorModel.data.lagMs;
+    return lag == null ? '' : '$lag ms';
   }
+
+  /// Frame rate and delay. A still screen sends no frames, which is not a fault.
+  String get statusText =>
+      fpsText.isEmpty || lagText.isEmpty ? fpsText : '$fpsText, trễ $lagText';
 
   Future<void> disconnect() async {
     if (await showConnEndAuditDialogCloseCanceled(ffi: ffi)) return;
@@ -275,7 +279,11 @@ class NearSession {
 
 class NearSessionPanel extends StatelessWidget {
   final NearSession near;
-  const NearSessionPanel(this.near, {Key? key}) : super(key: key);
+
+  /// Whether to lead to the menus from here.
+  final bool menus;
+  const NearSessionPanel(this.near, {Key? key, this.menus = false})
+      : super(key: key);
 
   @override
   Widget build(BuildContext context) => Obx(() => NearControlPanel(
@@ -295,7 +303,7 @@ class NearSessionPanel extends StatelessWidget {
             : near.toggleSound,
         onFit: near.toggleFit,
         onStats: near.toggleStats,
-        onMore: near.openMenus,
+        onMore: menus ? near.openMenus : null,
       ));
 }
 
@@ -380,4 +388,54 @@ class NearBarActions extends StatelessWidget {
           ],
         );
       });
+}
+
+/// The numbers behind the frame rate and the delay, to tell where a slow
+/// connection is slow.
+class NearStats extends StatelessWidget {
+  final QualityMonitorData data;
+  const NearStats(this.data, {Key? key}) : super(key: key);
+
+  static Widget _row(String name, String? value, [String unit = '']) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1),
+        child: Row(children: [
+          Expanded(child: Text(name, style: Near.style(12, color: Near.text2))),
+          Text(value == null || value.isEmpty ? '-' : '$value$unit',
+              style: Near.style(12, weight: FontWeight.w600)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final speed = double.tryParse(data.speed?.replaceAll('kB/s', '') ?? '');
+    final target = int.tryParse(data.targetBitrate ?? '');
+    return Container(
+      width: 176,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
+      // No blur: this stays over a moving picture.
+      decoration: BoxDecoration(
+        color: const Color(0xC20B2A74),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0x3DFFFFFF)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _row('Khung hình', data.fps, ' FPS'),
+          _row('Mạng', data.delay, ' ms'),
+          _row('Chờ giải mã', data.queueMs, ' ms'),
+          _row('Giải mã', data.decodeMs, ' ms'),
+          _row(
+              'Đang nhận',
+              speed == null ? null : (speed * 8 / 1024).toStringAsFixed(1),
+              ' Mb/s'),
+          _row(
+              'Mức đặt',
+              target == null ? null : (target / 1024).toStringAsFixed(1),
+              ' Mb/s'),
+          _row('Kiểu nén', [data.codecFormat, data.chroma].nonNulls.join(' ')),
+        ],
+      ),
+    );
+  }
 }

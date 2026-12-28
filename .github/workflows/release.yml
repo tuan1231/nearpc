@@ -49,8 +49,9 @@ jobs:
           Bản Windows 64-bit. Tải \`$exe\` và cài trên cả hai máy.
 
           - Giao diện làm lại cho gọn ở mọi cửa sổ, bỏ hết tab, menu và biểu tượng cũ, toàn bộ bằng tiếng Việt
-          - Thanh điều khiển nằm trên thanh tiêu đề, khi toàn màn hình thì thu gọn thành chip hoặc icon
-          - Đang dùng bản 1.5.5-6 đã cài thì chỉ cần bấm **Cập nhật** trong app
+          - Cửa sổ điều khiển bỏ thanh to, thay bằng island kính mờ nhỏ ở mép trên: đưa chuột vào thì mở, kéo để dời cửa sổ
+          - Giảm trễ dồn khi máy xem giải mã không kịp, và hiện số trễ của từng khâu trong Thông số
+          - Đang dùng bản 1.5.5-6 trở lên đã cài thì chỉ cần bấm **Cập nhật** trong app
           - Hai chế độ Mượt (144 FPS) và Nét (60 FPS, màu chuẩn), đổi ngay khi đang điều khiển
           - FPS mặc định 144, chỉnh được tới 240
           - Đã gắn sẵn máy chủ, không cần điền tay
