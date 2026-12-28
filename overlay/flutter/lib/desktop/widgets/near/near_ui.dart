@@ -41,6 +41,14 @@ class Near {
         fontFeatures: const [ui.FontFeature.tabularFigures()],
       );
 
+  /// Button text. Complete on its own, because buttons animate between the
+  /// styles of two themes and that needs both to be the same kind.
+  static final buttonText = style(14, weight: FontWeight.w600).copyWith(
+      inherit: false,
+      letterSpacing: 0,
+      wordSpacing: 0,
+      textBaseline: TextBaseline.alphabetic);
+
   static const barGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
@@ -92,6 +100,47 @@ enum NearIcons {
       '<rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/>'
       '<rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/>'
       '<rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>'),
+  keyboard(
+      '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10.200 10h.01M13.800 10h.01M17.500 10h.01M8 14h8"/>'),
+  bolt('<path d="M13 3.5 5.5 13.500H11.500L11 20.500 18.500 10.500H12.500z"/>'),
+  pin('<path d="M8.500 4h7M10 4v6l-2.500 3.500h9L14 10V4M12 13.500V20"/>'),
+  record('<circle cx="12" cy="12" r="8"/>'
+      '<circle cx="12" cy="12" r="3" fill="#fff"/>'),
+  phone(
+      '<path d="M6 4h3l1.500 4.500-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2L20 15'
+      'v3a2 2 0 0 1-2 2A14 14 0 0 1 4 6a2 2 0 0 1 2-2z"/>'),
+  chat(
+      '<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.500 3.500V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>'),
+  folderNew(
+      '<path d="M3.500 8V6.500a2 2 0 0 1 2-2h3.700l2.300 2.500h7a2 2 0 0 1 2 2v8.500a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 10.500v5.500M9.250 13.250h5.500"/>'),
+  file(
+      '<path d="M6 3.500h7.500L18.500 8.500v10.500a1.500 1.500 0 0 1-1.500 1.500H6A1.500 1.500 0 0 1 4.500 19V5A1.500 1.500 0 0 1 6 3.500zM13 4v5h5"/>'),
+  home('<path d="M4 11l8-7 8 7M6 9.500V19.500h12V9.500"/>'),
+  search('<circle cx="11" cy="11" r="6"/><path d="M15.500 15.500 20 20"/>'),
+  folder(
+      '<path d="M3.500 8V6.500a2 2 0 0 1 2-2h3.700l2.300 2.500h7a2 2 0 0 1 2 2v8.500a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
+  check('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  chevronLeft('<path d="M14.5 6l-6 6 6 6"/>'),
+  chevronRight('<path d="M9.5 6l6 6-6 6"/>'),
+  chevronUpDown('<path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4"/>'),
+  camera(
+      '<rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5 21 7.5v9l-5.5-3"/>'),
+  terminal(
+      '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15H17"/>'),
+  link(
+      '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
+  lock(
+      '<rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'),
+  globe(
+      '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5.5 5 11.5 0 17-5-5.500-5-11.500 0-17z"/>'),
+  info('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>'),
+  wrench(
+      '<path d="M14.500 6.500a4 4 0 0 1 5-1.200L17 7.800l1.200 1.200 2.500-2.500a4 4 0 0 1-5.400 5L9 18a2.100 2.100 0 0 1-3-3l6.500-6.300a4 4 0 0 1 2-2.200z"/>'),
+  trash(
+      '<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500"/>'),
+  key('<circle cx="8" cy="15" r="4"/><path d="M11 12l8.500-8.500M16 7l3 3"/>'),
+  user(
+      '<circle cx="12" cy="8.500" r="4"/><path d="M4.500 20c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500"/>'),
   color('<circle cx="9" cy="9.5" r="5.5"/><circle cx="15" cy="14.5" r="5.5"/>'),
   sound('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9a4 4 0 0 1 0 6"/>'),
   gauge('<path d="M4 17a8.5 8.5 0 1 1 16 0M12 15l4-5"/>'),
@@ -455,7 +504,7 @@ class _NearWindowButtonsState extends State<NearWindowButtons> {
 
 /// The blue waves behind the main window.
 class NearBackdrop extends StatelessWidget {
-  /// Width of the translucent sidebar drawn over the waves, 0 for none.
+  /// Width of the translucent sidebar on the left, 0 for none.
   final double sidebar;
   const NearBackdrop({Key? key, this.sidebar = 0}) : super(key: key);
 
@@ -464,21 +513,15 @@ class NearBackdrop extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const CustomPaint(painter: _WavesPainter()),
+            const CustomPaint(painter: _GlowPainter()),
             if (sidebar > 0)
               Align(
                 alignment: Alignment.centerLeft,
-                child: ClipRect(
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                    child: Container(
-                      width: sidebar,
-                      decoration: const BoxDecoration(
-                        color: Color(0x6B06143A),
-                        border:
-                            Border(right: BorderSide(color: Color(0x24FFFFFF))),
-                      ),
-                    ),
+                child: Container(
+                  width: sidebar,
+                  decoration: const BoxDecoration(
+                    color: Color(0x6B06143A),
+                    border: Border(right: BorderSide(color: Color(0x24FFFFFF))),
                   ),
                 ),
               ),
@@ -487,59 +530,33 @@ class NearBackdrop extends StatelessWidget {
       );
 }
 
-class _WavesPainter extends CustomPainter {
-  const _WavesPainter();
-
-  static Shader _linear(Rect r, List<Color> c,
-          {Alignment from = Alignment.topLeft,
-          Alignment to = Alignment.bottomRight}) =>
-      LinearGradient(begin: from, end: to, colors: c).createShader(r);
+class _GlowPainter extends CustomPainter {
+  const _GlowPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     final all = Offset.zero & size;
     canvas.drawRect(
-        all, Paint()..shader = _linear(all, const [Near.night, Near.deep]));
-    // Drawn for 1040x680 and scaled to cover.
-    final s = (size.width / 1040) > (size.height / 680)
-        ? size.width / 1040
-        : size.height / 680;
-    canvas.save();
-    canvas.clipRect(all);
-    canvas.translate((size.width - 1040 * s) / 2, (size.height - 680 * s) / 2);
-    canvas.scale(s);
-    final top = Path()
-      ..moveTo(-40, 420)
-      ..cubicTo(120, 260, 210, 560, 420, 470)
-      ..cubicTo(630, 380, 700, 180, 1080, 260)
-      ..lineTo(1080, -20)
-      ..lineTo(620, -20)
-      ..cubicTo(420, 120, 260, 60, -40, 210)
-      ..close();
-    canvas.drawPath(
-        top,
+        all,
         Paint()
-          ..isAntiAlias = true
-          ..shader = _linear(
-              top.getBounds(), const [Color(0x8C2F6BFF), Color(0x8C0E338F)]));
-    final bottom = Path()
-      ..moveTo(-40, 700)
-      ..cubicTo(140, 520, 330, 690, 560, 590)
-      ..cubicTo(790, 490, 860, 380, 1080, 440)
-      ..lineTo(1080, 700)
-      ..close();
-    canvas.drawPath(
-        bottom,
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Near.night, Near.deep],
+          ).createShader(all));
+    // One soft light from the top right, so glass has something to show.
+    canvas.drawRect(
+        all,
         Paint()
-          ..isAntiAlias = true
-          ..shader = _linear(
-              bottom.getBounds(), const [Color(0xB31B4FD0), Color(0xB30A2263)],
-              from: Alignment.topRight, to: Alignment.bottomLeft));
-    canvas.restore();
+          ..shader = const RadialGradient(
+            center: Alignment(.75, -1.1),
+            radius: 1.25,
+            colors: [Color(0x8C2F6BFF), Color(0x001B4FD0)],
+          ).createShader(all));
   }
 
   @override
-  bool shouldRepaint(_WavesPainter oldDelegate) => false;
+  bool shouldRepaint(_GlowPainter oldDelegate) => false;
 }
 
 /// The filled slider of the macOS control center.

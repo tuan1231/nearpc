@@ -1,8 +1,8 @@
 // The pieces of NearPC's main window. They only draw, see near_ui.dart.
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
+import 'near_controls.dart';
 import 'near_ui.dart';
 
 const double kNearSidebarWidth = 268;
@@ -52,7 +52,7 @@ class NearMachineTile extends StatelessWidget {
         radius: BorderRadius.circular(12),
         color: selected ? const Color(0x33FFFFFF) : Colors.transparent,
         child: Container(
-          height: 52,
+          height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
@@ -68,9 +68,11 @@ class NearMachineTile extends StatelessWidget {
                         color: online ? Colors.white : Near.text2)),
               ),
               const SizedBox(width: 8),
-              Text(online ? 'Đang bật' : 'Đang tắt',
-                  style:
-                      Near.style(13, color: online ? Near.text2 : Near.text3)),
+              Tooltip(
+                message: online ? 'Đang bật' : 'Đang tắt',
+                child: NearStatusDot(
+                    online ? Near.online : const Color(0x59FFFFFF)),
+              ),
             ],
           ),
         ),
@@ -215,7 +217,7 @@ class NearNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => NearGlass(
-        padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+        padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
         child: Row(
           children: [
             Expanded(
@@ -270,199 +272,302 @@ class NearUpdatePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => NearGlass(
-        radius: 19,
-        height: 38,
-        padding: const EdgeInsets.fromLTRB(16, 0, 5, 0),
+        radius: 15,
+        height: 30,
+        padding: const EdgeInsets.fromLTRB(13, 0, 3, 0),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(text, style: Near.style(14)),
-            const SizedBox(width: 12),
+            Text(text, style: Near.style(13)),
+            const SizedBox(width: 10),
             NearPrimaryButton(
                 label: button,
                 onTap: onTap,
-                height: 26,
-                padding: 12,
-                radius: 13,
-                fontSize: 13),
+                height: 24,
+                padding: 11,
+                radius: 12,
+                fontSize: 12.5),
           ],
         ),
       );
 }
 
-class NearMonitorArt extends StatelessWidget {
-  final double width;
-
-  /// A dimmed screen for a machine that is off.
-  final bool lit;
-  const NearMonitorArt({Key? key, this.width = 400, this.lit = true})
-      : super(key: key);
-
-  @override
-  Widget build(BuildContext context) => Opacity(
-        opacity: lit ? 1 : .55,
-        child: SvgPicture.string(_monitorSvg,
-            width: width, height: width * 304 / 420),
-      );
-}
-
 /// The chosen machine and what can be done with it.
-class NearHero extends StatelessWidget {
+class NearMachinePage extends StatelessWidget {
   final String name;
   final String id;
   final bool online;
   final VoidCallback onConnect;
-  final VoidCallback onSendFile;
-  final void Function(Offset position) onMore;
 
-  /// The Mượt / Nét choice.
-  final Widget mode;
-  final String modeNote;
+  /// Opens the menu of rarely used things under the button at [anchor].
+  final void Function(Rect anchor) onMore;
+  final List<NearAction> actions;
 
-  const NearHero({
+  /// The picture choices: value, name, what it is good for.
+  final List<(String, String, String)> modes;
+  final String mode;
+  final ValueChanged<String> onMode;
+
+  const NearMachinePage({
     Key? key,
     required this.name,
     required this.id,
     required this.online,
     required this.onConnect,
-    required this.onSendFile,
     required this.onMore,
+    required this.actions,
+    required this.modes,
     required this.mode,
-    required this.modeNote,
+    required this.onMode,
   }) : super(key: key);
+
+  Widget _title(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+        child: Text(text,
+            style: Near.style(13, weight: FontWeight.w600, color: Near.text3)),
+      );
+
+  Widget _header() => Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: Near.glass,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Near.glassLine),
+            ),
+            child: Center(
+                child: NearIcon(NearIcons.monitor,
+                    size: 26, color: online ? Colors.white : Near.text3)),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Near.style(22, weight: FontWeight.w700)
+                        .copyWith(height: 1.25, letterSpacing: -.3)),
+                const SizedBox(height: 2),
+                Row(children: [
+                  NearStatusDot(online ? Near.online : Near.text3),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text('${online ? 'Đang bật' : 'Đang tắt'}, ID $id',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Near.style(13, color: Near.text2)),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  Widget _buttons() => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Builder(
+            builder: (context) => NearIconButton(
+              icon: NearIcons.more,
+              tooltip: 'Thêm',
+              filled: true,
+              radius: 12,
+              onTap: () => onMore(nearRectOf(context)),
+            ),
+          ),
+          const SizedBox(width: 10),
+          NearPrimaryButton(
+              label: 'Kết nối',
+              onTap: onConnect,
+              height: 40,
+              padding: 26,
+              radius: 12,
+              fontSize: 14),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, box) {
-          final art = (box.maxHeight - 250).clamp(120.0, 290.0) * 420 / 304;
-          final width = art.clamp(0.0, box.maxWidth).toDouble();
-          return Center(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  NearMonitorArt(width: width, lit: online),
-                  const SizedBox(height: 22),
-                  Text(name,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Near.style(32, weight: FontWeight.w700)
-                          .copyWith(height: 1.2, letterSpacing: -.64)),
-                  const SizedBox(height: 4),
-                  Text(
-                      online
-                          ? 'ID $id'
-                          : 'ID $id, máy đang tắt hoặc chưa mở NearPC',
-                      textAlign: TextAlign.center,
-                      style: Near.style(15, color: Near.text2)),
-                  const SizedBox(height: 22),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 12,
-                    runSpacing: 12,
+          final narrow = box.maxWidth < 430;
+          return SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (narrow) ...[
+                  _header(),
+                  const SizedBox(height: 14),
+                  Align(alignment: Alignment.centerLeft, child: _buttons()),
+                ] else
+                  Row(children: [
+                    Expanded(child: _header()),
+                    const SizedBox(width: 16),
+                    _buttons(),
+                  ]),
+                if (!online) ...[
+                  const SizedBox(height: 16),
+                  const NearNotice(
+                      text:
+                          'Máy này đang tắt hoặc chưa mở NearPC. Mở NearPC ở máy đó rồi bấm Kết nối.'),
+                ],
+                const SizedBox(height: 26),
+                _title('Kiểu hình ảnh'),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      NearPrimaryButton(label: 'Kết nối', onTap: onConnect),
-                      mode,
-                      _GlassButton(
-                          icon: NearIcons.send,
-                          label: 'Gửi file',
-                          onTap: onSendFile),
-                      Builder(
-                        builder: (context) => _GlassButton(
-                          icon: NearIcons.more,
-                          tooltip: 'Thêm',
-                          onTap: () {
-                            final b = context.findRenderObject() as RenderBox;
-                            onMore(b.localToGlobal(Offset(0, b.size.height)));
-                          },
+                      for (final (value, label, note) in modes) ...[
+                        if (value != modes.first.$1) const SizedBox(width: 12),
+                        Expanded(
+                          child: _ModeCard(
+                            label: label,
+                            note: note,
+                            selected: value == mode,
+                            onTap: () => onMode(value),
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  Text(modeNote,
-                      textAlign: TextAlign.center,
-                      style: Near.style(14, color: Near.text2)),
+                ),
+                if (!modes.any((e) => e.$1 == mode))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                    child: Text('Đang dùng mức bạn tự chỉnh.',
+                        style: Near.style(13, color: Near.text3)),
+                  ),
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(height: 26),
+                  _title('Việc khác với máy này'),
+                  Row(children: [
+                    for (final a in actions) ...[
+                      if (a != actions.first) const SizedBox(width: 12),
+                      Expanded(child: _ActionTile(a)),
+                    ],
+                  ]),
                 ],
-              ),
+              ],
             ),
           );
         },
       );
 }
 
-/// Shown until there is a machine to connect to.
-class NearHeroEmpty extends StatelessWidget {
-  const NearHeroEmpty({Key? key}) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, box) => Center(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                NearMonitorArt(
-                    width:
-                        (box.maxHeight - 160).clamp(120.0, 290.0) * 420 / 304,
-                    lit: false),
-                const SizedBox(height: 22),
-                Text('Kết nối máy đầu tiên',
-                    textAlign: TextAlign.center,
-                    style: Near.style(28, weight: FontWeight.w700)
-                        .copyWith(height: 1.2, letterSpacing: -.5)),
-                const SizedBox(height: 8),
-                Text(
-                    'Mở NearPC ở máy kia, rồi nhập ID của máy đó vào ô bên trái.',
-                    textAlign: TextAlign.center,
-                    style: Near.style(15, color: Near.text2)),
-              ],
-            ),
-          ),
-        ),
-      );
-}
-
-class _GlassButton extends StatelessWidget {
+class NearAction {
   final NearIcons icon;
-  final String? label;
-  final String? tooltip;
+  final String label;
+  final String tip;
   final VoidCallback onTap;
-  const _GlassButton(
-      {required this.icon, this.label, this.tooltip, required this.onTap});
+  const NearAction(this.icon, this.label, this.tip, this.onTap);
+}
+
+class _ActionTile extends StatelessWidget {
+  final NearAction action;
+  const _ActionTile(this.action);
 
   @override
-  Widget build(BuildContext context) => NearGlass(
-        radius: 14,
-        height: 48,
-        child: NearTap(
-          onTap: onTap,
-          tooltip: tooltip,
-          radius: BorderRadius.circular(13),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: label == null ? 14 : 18),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                NearIcon(icon),
-                if (label != null) ...[
-                  const SizedBox(width: 10),
-                  Text(label!, style: Near.style(14, weight: FontWeight.w600)),
-                ],
-              ],
-            ),
+  Widget build(BuildContext context) => NearTap(
+        onTap: action.onTap,
+        tooltip: action.tip,
+        color: const Color(0x14FFFFFF),
+        radius: BorderRadius.circular(12),
+        child: Container(
+          height: 84,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0x24FFFFFF)),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              NearIcon(action.icon, size: 22, color: Near.sky),
+              const SizedBox(height: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(action.label,
+                    maxLines: 1,
+                    style: Near.style(13, weight: FontWeight.w500)),
+              ),
+            ],
           ),
         ),
       );
 }
 
-const _monitorSvg = '''
-<svg viewBox="0 0 420 304">
-<defs><linearGradient id="s1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9CC2FF"/><stop offset="1" stop-color="#2F6BFF"/></linearGradient><linearGradient id="st" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B9C8E8"/><stop offset="1" stop-color="#F4F8FF"/></linearGradient></defs>
-<path d="M176 250h68l8 38h-84z" fill="url(#st)"/><rect x="138" y="286" width="144" height="9" rx="4.5" fill="#FFFFFF"/>
-<rect x="14" y="8" width="392" height="246" rx="20" fill="#F4F8FF"/><rect x="24" y="18" width="372" height="226" rx="12" fill="url(#s1)"/>
-<path d="M24 170c80-70 130 20 210-20s90-90 162-70v152a12 12 0 0 1-12 12H36a12 12 0 0 1-12-12z" fill="#1B4FD0"/>
-<path d="M24 208c90-50 160 10 240-16s90-40 132-30v70a12 12 0 0 1-12 12H36a12 12 0 0 1-12-12z" fill="#0A2463"/>
-<rect x="150" y="214" width="120" height="22" rx="8" fill="#FFFFFF" fill-opacity=".32"/><rect x="159" y="219" width="12" height="12" rx="3" fill="#FFFFFF"/><rect x="179" y="219" width="12" height="12" rx="3" fill="#9CC2FF"/><rect x="199" y="219" width="12" height="12" rx="3" fill="#FFFFFF"/><rect x="219" y="219" width="12" height="12" rx="3" fill="#9CC2FF"/><rect x="239" y="219" width="12" height="12" rx="3" fill="#FFFFFF"/>
-</svg>''';
+class _ModeCard extends StatelessWidget {
+  final String label;
+  final String note;
+  final bool selected;
+  final VoidCallback onTap;
+  const _ModeCard(
+      {required this.label,
+      required this.note,
+      required this.selected,
+      required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => NearTap(
+        onTap: onTap,
+        selected: selected,
+        color: selected ? const Color(0x662F6BFF) : const Color(0x14FFFFFF),
+        radius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 14, 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: selected ? Near.sky : const Color(0x24FFFFFF)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Expanded(
+                    child: Text(label,
+                        style: Near.style(15, weight: FontWeight.w600))),
+                SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: selected
+                        ? const NearIcon(NearIcons.check, size: 18)
+                        : null),
+              ]),
+              const SizedBox(height: 2),
+              Text(note, style: Near.style(13, color: Near.text2)),
+            ],
+          ),
+        ),
+      );
+}
+
+/// Shown until there is a machine to connect to.
+class NearMachineEmpty extends StatelessWidget {
+  const NearMachineEmpty({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const NearIcon(NearIcons.monitor, size: 44, color: Near.sky),
+              const SizedBox(height: 18),
+              Text('Kết nối máy đầu tiên',
+                  textAlign: TextAlign.center,
+                  style: Near.style(22, weight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Text(
+                  'Mở NearPC ở máy kia, rồi nhập ID của máy đó vào ô bên trái.',
+                  textAlign: TextAlign.center,
+                  style: Near.style(14, color: Near.text2)),
+            ],
+          ),
+        ),
+      );
+}

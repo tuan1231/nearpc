@@ -48,7 +48,9 @@ jobs:
           cat > notes.md <<NOTES
           Bản Windows 64-bit. Tải \`$exe\` và cài trên cả hai máy.
 
-          - Giao diện mới: xanh dương đậm và trắng, kiểu kính mờ, thanh điều khiển thu gọn thành chip hoặc icon
+          - Giao diện làm lại cho gọn ở mọi cửa sổ, bỏ hết tab, menu và biểu tượng cũ, toàn bộ bằng tiếng Việt
+          - Thanh điều khiển nằm trên thanh tiêu đề, khi toàn màn hình thì thu gọn thành chip hoặc icon
+          - Đang dùng bản 1.5.5-6 đã cài thì chỉ cần bấm **Cập nhật** trong app
           - Hai chế độ Mượt (144 FPS) và Nét (60 FPS, màu chuẩn), đổi ngay khi đang điều khiển
           - FPS mặc định 144, chỉnh được tới 240
           - Đã gắn sẵn máy chủ, không cần điền tay
