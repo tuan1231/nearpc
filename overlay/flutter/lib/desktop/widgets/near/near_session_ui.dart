@@ -252,8 +252,7 @@ class NearIslandGlass extends StatelessWidget {
           // Only outside, or it would dim the glass.
           BoxShadow(
               color: Color(0x4D06153A),
-              blurRadius: 14,
-              offset: Offset(0, 4),
+              blurRadius: 12,
               blurStyle: BlurStyle.outer),
         ],
       ),
