@@ -9,8 +9,9 @@ import 'package:flutter/material.dart';
 import 'near_home.dart' show NearStatusDot;
 import 'near_ui.dart';
 
-const kNearModeNames = {'smooth': 'Mượt', 'sharp': 'Nét'};
+const kNearModeNames = {'game': 'Game', 'smooth': 'Mượt', 'sharp': 'Nét'};
 const kNearModeTips = {
+  'game': 'Giữ FPS và độ trễ, tự giảm nét khi cần',
   'smooth': '144 FPS, hợp dùng hằng ngày',
   'sharp': 'Chữ và màu rõ nhất ở 60 FPS',
 };
@@ -33,6 +34,8 @@ class NearControlPanel extends StatelessWidget {
   final VoidCallback onFit;
   final VoidCallback onStats;
 
+  final VoidCallback onCopyStats;
+
   /// Leads to the menus where nothing else does.
   final VoidCallback? onMore;
 
@@ -52,6 +55,7 @@ class NearControlPanel extends StatelessWidget {
     required this.onSound,
     required this.onFit,
     required this.onStats,
+    required this.onCopyStats,
     this.onMore,
   }) : super(key: key);
 
@@ -135,6 +139,19 @@ class NearControlPanel extends StatelessWidget {
         )),
       );
 
+  Widget _link(String name, VoidCallback onTap) => Expanded(
+        child: NearTap(
+          onTap: onTap,
+          radius: BorderRadius.circular(12),
+          child: SizedBox(
+            height: 36,
+            child: Center(
+                child:
+                    Text(name, style: Near.style(13, weight: FontWeight.w500))),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(18);
@@ -183,18 +200,11 @@ class NearControlPanel extends StatelessWidget {
                   _tile(NearIcons.gauge, 'Thông số', stats, 'Đang hiện',
                       'Đang ẩn', onStats),
                 ]),
-                if (onMore != null) const SizedBox(height: 7),
-                if (onMore != null)
-                  NearTap(
-                    onTap: onMore,
-                    radius: BorderRadius.circular(12),
-                    child: SizedBox(
-                      height: 40,
-                      child: Center(
-                          child: Text('Tùy chọn khác',
-                              style: Near.style(14, weight: FontWeight.w500))),
-                    ),
-                  ),
+                const SizedBox(height: 5),
+                Row(children: [
+                  _link('Sao chép số đo', onCopyStats),
+                  if (onMore != null) _link('Tùy chọn khác', onMore!),
+                ]),
               ],
             ),
           ),

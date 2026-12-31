@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -16,9 +17,12 @@ import '../../../common/formatter/id_formatter.dart';
 import 'near_session_ui.dart';
 import 'near_ui.dart';
 
-/// Mượt and Nét, the two ways to use a connection. A peer whose settings were
-/// changed by hand has neither.
+/// Game, Mượt and Nét, the ways to use a connection. A peer whose settings were
+/// changed by hand has none of them.
 class NearMode {
+  /// The name is known to src/client.rs, which has the picture get smaller
+  /// before the frame rate drops.
+  static const game = 'game';
   static const smooth = 'smooth';
   static const sharp = 'sharp';
   static const custom = 'custom';
@@ -29,6 +33,7 @@ class NearMode {
   const NearMode._(this.quality, this.fps, this.trueColor);
 
   static const presets = {
+    game: NearMode._(100, 144, false),
     smooth: NearMode._(100, 144, false),
     sharp: NearMode._(150, 60, true),
   };
@@ -226,6 +231,20 @@ class NearSession {
     stats.value = ffi.qualityMonitorModel.show;
   }
 
+  /// Puts what was measured in the last minutes on the clipboard.
+  Future<void> copyStats() async {
+    final monitor = ffi.qualityMonitorModel;
+    final data = monitor.data;
+    await Clipboard.setData(ClipboardData(
+        text: monitor.log.report(
+      version: await bind.mainGetVersion(),
+      mode: kNearModeNames[mode.value] ?? 'tự chỉnh',
+      codec: [data.codecFormat, data.chroma].nonNulls.join(' '),
+      wanted: fps.value.round(),
+    )));
+    showToast('Đã chép số đo của ${monitor.log.samples.length} giây gần nhất');
+  }
+
   void togglePanel() {
     panel.value = !panel.value;
     menus.value = false;
@@ -303,11 +322,12 @@ class NearSessionPanel extends StatelessWidget {
             : near.toggleSound,
         onFit: near.toggleFit,
         onStats: near.toggleStats,
+        onCopyStats: near.copyStats,
         onMore: menus ? near.openMenus : null,
       ));
 }
 
-/// Mượt / Nét in the bar of a session window.
+/// The modes in the bar of a session window.
 class NearBarMode extends StatelessWidget {
   final NearSession near;
   const NearBarMode(this.near, {Key? key}) : super(key: key);
@@ -405,8 +425,14 @@ class NearStats extends StatelessWidget {
         ]),
       );
 
+  /// Tenths of a millisecond.
+  static String? _ms(int? v) => v == null || v == 0
+      ? null
+      : (v / 10).toStringAsFixed(1).replaceAll('.', ',');
+
   @override
   Widget build(BuildContext context) {
+    final near = data.near;
     final speed = double.tryParse(data.speed?.replaceAll('kB/s', '') ?? '');
     final target = int.tryParse(data.targetBitrate ?? '');
     return Container(
@@ -422,9 +448,10 @@ class NearStats extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _row('Khung hình', data.fps, ' FPS'),
+          _row('Máy kia nén', _ms(near['encode']), ' ms'),
           _row('Mạng', data.delay, ' ms'),
           _row('Chờ giải mã', data.queueMs, ' ms'),
-          _row('Giải mã', data.decodeMs, ' ms'),
+          _row('Giải mã', _ms(near['decode']) ?? data.decodeMs, ' ms'),
           _row(
               'Đang nhận',
               speed == null ? null : (speed * 8 / 1024).toStringAsFixed(1),
@@ -433,6 +460,7 @@ class NearStats extends StatelessWidget {
               'Mức đặt',
               target == null ? null : (target / 1024).toStringAsFixed(1),
               ' Mb/s'),
+          _row('Cỡ hình', near['picture']?.toString(), '%'),
           _row('Kiểu nén', [data.codecFormat, data.chroma].nonNulls.join(' ')),
         ],
       ),

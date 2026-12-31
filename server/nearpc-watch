@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Khởi động lại hbbs hoặc hbbr của NearPC khi dịch vụ đó không còn trả lời.
+
+    nearpc-watch install   cài, rồi tự kiểm tra mỗi phút
+    nearpc-watch status    xem dịch vụ có trả lời không và nhật ký gần đây
+    nearpc-watch remove    gỡ, trả máy chủ về như trước khi cài
+
+Docker chỉ chạy lại một dịch vụ khi nó thoát hẳn. Một dịch vụ bị treo vẫn "Up" và cổng vẫn mở,
+nên ở đây phải hỏi thật và đợi câu trả lời.
+"""
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+HOME = os.environ.get("NEARPC_HOME", "/opt/remote-server")
+STATE = os.environ.get("NEARPC_STATE", "/run/nearpc-watch.json")
+PROGRAM = "/usr/local/sbin/nearpc-watch"
+UNITS = "/etc/systemd/system"
+OVERRIDE = os.path.join(HOME, "compose.override.yml")
+MARK = "# nearpc-watch"
+
+ANSWER_S = 5  # đợi một câu trả lời
+FAILS = 2  # số lần kiểm tra hỏng liên tiếp trước khi khởi động lại
+CALM_AFTER = 3  # sau từng này lần khởi động lại mà vẫn hỏng thì giãn ra
+CALM_S = 15 * 60
+REPORT_S = 10 * 60
+
+SERVICE = f"""{MARK}
+[Unit]
+Description=NearPC: restart the server when it does not answer
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart={PROGRAM} check
+TimeoutStartSec=300
+OOMScoreAdjust=-900
+"""
+
+TIMER = f"""{MARK}
+[Unit]
+Description=NearPC: look at the server every minute
+
+[Timer]
+OnBootSec=90
+OnUnitInactiveSec=60
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target
+"""
+
+# Khi máy thiếu bộ nhớ thì Linux tắt thứ khác trước, và nhật ký không làm đầy ổ cứng.
+COMPOSE = f"""{MARK}
+services:
+  hbbs: &nearpc
+    oom_score_adj: -500
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+  hbbr: *nearpc
+"""
+
+
+def own_address():
+    """Địa chỉ của chính máy này. Qua 127.0.0.1 thì hbbs chỉ nhận lệnh quản trị."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("192.0.2.1", 9))  # chỉ chọn đường đi, không gửi gì
+        return s.getsockname()[0]
+
+
+def ask(host, port, question):
+    with socket.create_connection((host, port), ANSWER_S) as s:
+        s.settimeout(ANSWER_S)
+        s.sendall(question)
+        return s.recv(1024)
+
+
+def field(number, data):
+    tag = number << 3 | 2
+    head = bytes([tag]) if tag < 128 else bytes([tag & 127 | 128, tag >> 7])
+    return head + bytes([len(data)]) + data
+
+
+def hbbs_answers():
+    # OnlineRequest: câu mà NearPC hỏi để biết máy nào đang bật. Trả lời được nghĩa là hbbs đọc
+    # được danh sách máy.
+    message = field(23, field(1, b"nearpc-watch") + field(2, b"0"))
+    answer = ask(own_address(), 21115, bytes([len(message) << 2]) + message)
+    if answer[1:3] != field(24, b"")[:2]:
+        raise OSError("câu trả lời lạ ở cổng 21115")
+    # TestNatRequest ở cổng mà các máy đăng ký.
+    message = field(20, b"")
+    if not ask("127.0.0.1", 21116, bytes([len(message) << 2]) + message):
+        raise OSError("cổng 21116 đóng kết nối")
+
+
+def hbbr_answers():
+    if b"usage" not in ask("127.0.0.1", 21117, b"h"):
+        raise OSError("câu trả lời lạ ở cổng 21117")
+
+
+SERVICES = {"hbbs": hbbs_answers, "hbbr": hbbr_answers}
+
+
+def problem(name):
+    """None khi dịch vụ trả lời, nếu không thì là lý do."""
+    for attempt in range(2):
+        try:
+            SERVICES[name]()
+            return None
+        except OSError as err:
+            reason = str(err) or type(err).__name__
+        if attempt == 0:
+            time.sleep(1)
+    return reason
+
+
+def run(*command, limit=60):
+    try:
+        done = subprocess.run(
+            command, cwd=HOME, timeout=limit, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+    except subprocess.TimeoutExpired:
+        print(f"lệnh {' '.join(command)} không xong sau {limit} giây")
+        return False
+    if done.returncode:
+        print(f"lệnh {' '.join(command)} báo lỗi: {done.stdout.strip()[-400:]}")
+    return done.returncode == 0
+
+
+def machine():
+    """Tình trạng của máy, để lần sau biết vì sao dịch vụ treo."""
+    memory = {}
+    with open("/proc/meminfo") as f:
+        for line in f:
+            key, value = line.split(":")
+            memory[key] = int(value.split()[0]) // 1024
+    with open("/proc/uptime") as f:
+        hours = float(f.read().split()[0]) / 3600
+    disk = shutil.disk_usage("/")
+    return (
+        f"máy đã bật {hours:.1f} giờ, tải {os.getloadavg()[0]:.2f}, "
+        f"bộ nhớ trống {memory['MemAvailable']}/{memory['MemTotal']} MB, "
+        f"ổ cứng trống {disk.free / 2**30:.1f} GB"
+    )
+
+
+def load():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def check():
+    state, now = load(), time.time()
+    broken = False
+    for name in SERVICES:
+        s = state.setdefault(name, {"fails": 0, "restarts": 0, "last": 0})
+        reason = problem(name)
+        if reason is None:
+            if s["fails"]:
+                print(f"{name} đã trả lời lại")
+            s.update(fails=0, restarts=0)
+            continue
+        broken = True
+        s["fails"] += 1
+        print(f"{name} không trả lời (lần {s['fails']}): {reason}; {machine()}")
+        waiting = s["restarts"] >= CALM_AFTER and now - s["last"] < CALM_S
+        if s["fails"] < FAILS or waiting:
+            continue
+        s.update(restarts=s["restarts"] + 1, last=now)
+        print(f"khởi động lại {name}")
+        if not (
+            run("docker", "compose", "restart", "-t", "5", name)
+            or run("docker", "compose", "up", "-d", name)
+        ) and s["restarts"] == CALM_AFTER:
+            print("khởi động lại Docker")
+            run("systemctl", "restart", "docker", limit=120)
+    if not broken and now - state.get("report", 0) >= REPORT_S:
+        state["report"] = now
+        print(f"hbbs và hbbr đều trả lời; {machine()}")
+    with open(STATE, "w") as f:
+        json.dump(state, f)
+
+
+def status():
+    good = True
+    for name in SERVICES:
+        reason = problem(name)
+        good = good and reason is None
+        print(f"{name}: " + ("trả lời tốt" if reason is None else f"KHÔNG trả lời ({reason})"))
+    print(machine())
+    if shutil.which("journalctl"):
+        subprocess.run(
+            ["journalctl", "-u", "nearpc-watch.service", "-t", "nearpc-watch", "-n", "15",
+             "--no-pager", "-o", "short-iso"])
+    return good
+
+
+def ours(path):
+    with open(path) as f:
+        return f.read().startswith(MARK)
+
+
+def need_root():
+    if os.geteuid() != 0:
+        sys.exit("Hãy chạy bằng root, hoặc thêm sudo ở đầu lệnh.")
+
+
+def install():
+    need_root()
+    names = ("compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml")
+    if not any(os.path.exists(os.path.join(HOME, n)) for n in names):
+        sys.exit(f"Không thấy file compose của máy chủ trong {HOME}. Chưa thay đổi gì.")
+    if not run("docker", "compose", "config", "-q"):
+        sys.exit("Docker Compose không đọc được cấu hình hiện tại. Chưa thay đổi gì.")
+
+    if os.path.exists(OVERRIDE) and not ours(OVERRIDE):
+        print(f"Đã có sẵn {OVERRIDE}, giữ nguyên file đó.")
+    else:
+        with open(OVERRIDE, "w") as f:
+            f.write(COMPOSE)
+        if not run("docker", "compose", "config", "-q"):
+            os.remove(OVERRIDE)
+            print("Bỏ qua phần giới hạn nhật ký, vì Docker Compose ở đây không nhận.")
+    if not run("docker", "compose", "up", "-d", limit=180):
+        sys.exit("Không chạy lại được máy chủ. Hãy chép lại các dòng ở trên để tìm lỗi.")
+
+    if os.path.abspath(__file__) != PROGRAM:
+        shutil.copyfile(__file__, PROGRAM)
+    os.chmod(PROGRAM, 0o755)
+    for suffix, text in (("service", SERVICE), ("timer", TIMER)):
+        with open(f"{UNITS}/nearpc-watch.{suffix}", "w") as f:
+            f.write(text)
+    if not (
+        run("systemctl", "daemon-reload")
+        and run("systemctl", "enable", "docker")
+        and run("systemctl", "enable", "--now", "nearpc-watch.timer")
+    ):
+        sys.exit("systemd không nhận phần tự kiểm tra. Hãy chép lại các dòng ở trên để tìm lỗi.")
+
+    for _ in range(10):  # vừa khởi động lại, đợi chúng mở cổng
+        if not any(problem(name) for name in SERVICES):
+            break
+        time.sleep(1)
+    print("Đã cài. Từ giờ máy chủ được kiểm tra mỗi phút.")
+    return status()
+
+
+def remove():
+    need_root()
+    run("systemctl", "disable", "--now", "nearpc-watch.timer")
+    for path in (f"{UNITS}/nearpc-watch.service", f"{UNITS}/nearpc-watch.timer", PROGRAM, STATE):
+        if os.path.exists(path):
+            os.remove(path)
+    run("systemctl", "daemon-reload")
+    if os.path.exists(OVERRIDE) and ours(OVERRIDE):
+        os.remove(OVERRIDE)
+        run("docker", "compose", "up", "-d", limit=180)
+    print("Đã gỡ. Máy chủ vẫn chạy như trước khi cài.")
+
+
+if __name__ == "__main__":
+    # Dòng nào in ra là thấy ngay trong nhật ký.
+    sys.stdout.reconfigure(line_buffering=True, encoding="utf-8")
+    commands = {"install": install, "status": status, "check": check, "remove": remove}
+    if len(sys.argv) != 2 or sys.argv[1] not in commands:
+        sys.exit(__doc__)
+    sys.exit(1 if commands[sys.argv[1]]() is False else 0)

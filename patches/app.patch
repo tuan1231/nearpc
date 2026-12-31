@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index b9711f1..932641c 100644
+index b9711f1..aae1fd7 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -7059,7 +7059,7 @@ dependencies = [
@@ -7,19 +7,19 @@ index b9711f1..932641c 100644
  [[package]]
  name = "rustdesk"
 -version = "1.5.5"
-+version = "1.5.5-8"
++version = "1.5.5-9"
  dependencies = [
   "android-wakelock",
   "android_logger",
 diff --git a/Cargo.toml b/Cargo.toml
-index a1a3db3..34b12a4 100644
+index a1a3db3..de29af4 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -1,6 +1,6 @@
  [package]
  name = "rustdesk"
 -version = "1.5.5"
-+version = "1.5.5-8"
++version = "1.5.5-9"
  authors = ["rustdesk <info@rustdesk.com>"]
  edition = "2021"
  build= "build.rs"
@@ -802,7 +802,7 @@ index 2952583..427ec57 100644
    }
  }
 diff --git a/flutter/lib/common/widgets/dialog.dart b/flutter/lib/common/widgets/dialog.dart
-index 3de149a..1fda134 100644
+index 3de149a..1ba7838 100644
 --- a/flutter/lib/common/widgets/dialog.dart
 +++ b/flutter/lib/common/widgets/dialog.dart
 @@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
@@ -839,7 +839,63 @@ index 3de149a..1fda134 100644
          onPressed: () {
            // Update the state i.e. toggle the state of passwordVisible variable
            setState(() {
-@@ -2643,7 +2644,7 @@ void setSharedAbPasswordDialog(String abName, Peer peer) {
+@@ -2240,6 +2241,55 @@ void renameDialog(
+   });
+ }
+ 
++/// The address of a machine for when the server does not answer. [known] is what the machine
++/// itself named the last time.
++void nearAddressDialog(
++    {required String old,
++    required List<String> known,
++    required ValueChanged<String> onSubmit}) {
++  final controller = TextEditingController(text: old);
++  String? error;
++  gFFI.dialogManager.show((setState, close, context) {
++    submit() {
++      final text = controller.text.trim();
++      if (text.isNotEmpty && !RegExp(r'^[\w.\-:\[\]]+$').hasMatch(text)) {
++        setState(() => error = 'Địa chỉ này không đúng');
++        return;
++      }
++      onSubmit(text);
++      close();
++    }
++
++    return CustomAlertDialog(
++      title: const Text('Địa chỉ nối thẳng'),
++      content: Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          const Text(
++              'NearPC dùng địa chỉ này khi máy chủ không trả lời. Để trống thì NearPC dùng các địa chỉ đã tự nhớ.'),
++          const SizedBox(height: 14),
++          TextField(
++            controller: controller,
++            autofocus: true,
++            decoration: InputDecoration(
++                labelText: 'IP hoặc tên miền của máy kia', errorText: error),
++          ).workaroundFreezeLinuxMint(),
++          const SizedBox(height: 14),
++          SelectableText(known.isEmpty
++              ? 'Chưa nhớ địa chỉ nào. Hãy kết nối một lần khi máy chủ còn chạy, cả hai máy cùng dùng bản mới.'
++              : 'Đã tự nhớ: ${known.join(', ')}'),
++        ],
++      ),
++      actions: [
++        dialogButton('Cancel', onPressed: close, isOutline: true),
++        dialogButton('OK', onPressed: submit),
++      ],
++      onSubmit: submit,
++      onCancel: close,
++    );
++  });
++}
++
+ void changeBot({Function()? callback}) async {
+   if (bind.mainHasValidBotSync()) {
+     await bind.mainSetOption(key: "bot", value: "");
+@@ -2643,7 +2693,7 @@ void setSharedAbPasswordDialog(String abName, Peer peer) {
                  suffixIcon: IconButton(
                    icon: Icon(
                        passwordVisible ? Icons.visibility : Icons.visibility_off,
@@ -895,7 +951,7 @@ index c229559..171060f 100644
          ),
          onPressed: () => handleOsPasswordAction(sessionId, ffi.dialogManager),
 diff --git a/flutter/lib/consts.dart b/flutter/lib/consts.dart
-index 004c5e0..45a129a 100644
+index 004c5e0..ac95b65 100644
 --- a/flutter/lib/consts.dart
 +++ b/flutter/lib/consts.dart
 @@ -9,7 +9,7 @@ export 'common/widgets/keyboard_shortcuts/shortcut_constants.dart';
@@ -907,7 +963,17 @@ index 004c5e0..45a129a 100644
  const int kInvalidWindowId = -1;
  const int kMainWindowId = 0;
  
-@@ -307,8 +307,8 @@ const double kDesktopFileTransferRowHeight = 30.0;
+@@ -102,6 +102,9 @@ const String kOptionIdWhitelist = "id-whitelist";
+ const String kOptionEnableAbr = "enable-abr";
+ const String kOptionEnableRecordSession = "enable-record-session";
+ const String kOptionDirectServer = "direct-server";
++const String kOptionNearDirect = "nearpc-direct";
++const String kOptionNearAddress = "nearpc-address";
++const String kOptionNearAddresses = "nearpc-direct-addresses";
+ const String kOptionDirectAccessPort = "direct-access-port";
+ const String kOptionAllowAutoDisconnect = "allow-auto-disconnect";
+ const String kOptionAutoDisconnectTimeout = "auto-disconnect-timeout";
+@@ -307,8 +310,8 @@ const double kDesktopFileTransferRowHeight = 30.0;
  const double kDesktopFileTransferHeaderHeight = 25.0;
  
  const double kMinFps = 5;
@@ -919,7 +985,7 @@ index 004c5e0..45a129a 100644
  const double kMinQuality = 10;
  const double kDefaultQuality = 50;
 diff --git a/flutter/lib/desktop/pages/connection_page.dart b/flutter/lib/desktop/pages/connection_page.dart
-index d5facfa..6db6c5b 100644
+index d5facfa..3a5fd90 100644
 --- a/flutter/lib/desktop/pages/connection_page.dart
 +++ b/flutter/lib/desktop/pages/connection_page.dart
 @@ -2,12 +2,15 @@
@@ -1136,7 +1202,7 @@ index d5facfa..6db6c5b 100644
      if (_idFocusNode.hasFocus) {
        if (_allPeersLoader.needLoad) {
          _allPeersLoader.getAllPeers();
-@@ -301,368 +386,339 @@ class _ConnectionPageState extends State<ConnectionPage>
+@@ -301,368 +386,359 @@ class _ConnectionPageState extends State<ConnectionPage>
      }
    }
  
@@ -1286,7 +1352,13 @@ index d5facfa..6db6c5b 100644
 -          padding: EdgeInsets.symmetric(horizontal: kDesktopMenuPadding.left),
 -          dismissOnClicked: true,
 -        );
--
++  Widget _buildMachine(BuildContext context) {
++    final p = _peer;
++    if (p == null) return const NearMachineEmpty();
++    return Obx(() => _machinePage(
++        context, p, stateGlobal.svcStatus.value == SvcStatus.ready));
++  }
+ 
 -    return MenuEntrySubMenu<String>(
 -      text: translate('Request approval'),
 -      dismissParentOnCanceled: true,
@@ -1296,13 +1368,12 @@ index d5facfa..6db6c5b 100644
 -        action('Connect'),
 -        action('Transfer file', isFileTransfer: true),
 -        if (!isViewCameraMenuHidden()) action('View camera', isViewCamera: true),
-+  Widget _buildMachine(BuildContext context) {
-+    final p = _peer;
-+    if (p == null) return const NearMachineEmpty();
++  Widget _machinePage(BuildContext context, Peer p, bool serverAnswers) {
 +    return NearMachinePage(
 +      name: _nameOf(p),
 +      id: formatID(p.id),
 +      online: p.online,
++      serverAnswers: serverAnswers,
 +      onConnect: () => connect(context, p.id),
 +      onMore: (at) => _showMachineMenu(p, at, alignRight: true),
 +      modes: [
@@ -1353,6 +1424,8 @@ index d5facfa..6db6c5b 100644
 +          if (known) ...[
 +            NearMenuItem('Đổi tên', () => _rename(p),
 +                icon: NearIcons.edit, divided: true),
++            NearMenuItem('Địa chỉ nối thẳng', () => _editAddress(p),
++                icon: NearIcons.link),
 +            NearMenuItem('Quên mật khẩu đã lưu', () async {
 +              await bind.mainForgetPassword(id: p.id);
 +              showToast('Đã quên mật khẩu của ${_nameOf(p)}');
@@ -1373,6 +1446,18 @@ index d5facfa..6db6c5b 100644
 +          await bind.mainSetPeerAlias(id: p.id, alias: name);
 +          bind.mainLoadRecentPeers();
 +        });
++  }
++
++  /// Where to find a machine when the server does not answer.
++  Future<void> _editAddress(Peer p) async {
++    final old = await bind.mainGetPeerOption(id: p.id, key: kOptionNearAddress);
++    final known =
++        await bind.mainGetPeerOption(id: p.id, key: kOptionNearAddresses);
++    nearAddressDialog(
++        old: old,
++        known: known.split(',').where((e) => e.isNotEmpty).toList(),
++        onSubmit: (v) => bind.mainSetPeerOption(
++            id: p.id, key: kOptionNearAddress, value: v));
 +  }
 +
 +  void _remove(Peer p) => deleteConfirmDialog(() async {
@@ -1701,8 +1786,8 @@ index d5facfa..6db6c5b 100644
 -                      onConnect();
 -                    },
 -                    child: Text(translate("Connect")),
--                  ),
--                ),
+                   ),
+                 ),
 -                const SizedBox(width: 8),
 -                Container(
 -                  height: 28.0,
@@ -1795,8 +1880,8 @@ index d5facfa..6db6c5b 100644
 -                            ));
 -                      },
 -                    ),
-                   ),
-                 ),
+-                  ),
+-                ),
 -              ]),
 -            ),
 -          ],
@@ -2133,7 +2218,7 @@ index fa193a2..f2fc91d 100644
                  ))
            ],
 diff --git a/flutter/lib/desktop/pages/desktop_setting_page.dart b/flutter/lib/desktop/pages/desktop_setting_page.dart
-index 724c470..15e315a 100644
+index 724c470..e144914 100644
 --- a/flutter/lib/desktop/pages/desktop_setting_page.dart
 +++ b/flutter/lib/desktop/pages/desktop_setting_page.dart
 @@ -7,120 +7,71 @@ import 'package:flutter/material.dart';
@@ -2867,7 +2952,7 @@ index 724c470..15e315a 100644
  
  class _General extends StatefulWidget {
    const _General({Key? key}) : super(key: key);
-@@ -403,2888 +447,941 @@ class _General extends StatefulWidget {
+@@ -403,2888 +447,953 @@ class _General extends StatefulWidget {
    State<_General> createState() => _GeneralState();
  }
  
@@ -4501,15 +4586,7 @@ index 724c470..15e315a 100644
 -              bind.mainSetOption(
 -                  key: 'allow-hide-cm', value: bool2option('allow-hide-cm', b));
 -            }
-+          final needsOne = v == kUsePermanentPassword &&
-+              await bind.mainGetCommon(key: 'permanent-password-set') !=
-+                  'true' &&
-+              !isChangePermanentPasswordDisabled();
-+          if (needsOne) {
-+            setPasswordDialog(notEmptyCallback: apply);
-+          } else {
-+            await apply();
-           }
+-          }
 -
 -          return Tooltip(
 -              message: enableHideCm ? "" : translate('hide_cm_tip'),
@@ -4825,30 +4902,9 @@ index 724c470..15e315a 100644
 -                  },
 -                ),
 -            ],
-+        }, enabled: !locked),
-+        if (oneTime) ...[
-+          choice<String>(
-+              'Độ dài mật khẩu dùng một lần',
-+              {'6': '6 ký tự', '8': '8 ký tự', '10': '10 ký tự'},
-+              model.temporaryPasswordLength, (v) async {
-+            await model.setTemporaryPasswordLength(v);
-+            await model.updatePasswordModel();
-+          }, enabled: !locked, sub: true),
-+          NearRow.toggle(
-+            label: 'Chỉ gồm chữ số',
-+            sub: true,
-+            value: model.allowNumericOneTimePassword,
-+            onChanged:
-+                locked || isOptionFixed(kOptionAllowNumericOneTimePassword)
-+                    ? null
-+                    : (_) => model.switchAllowNumericOneTimePassword(),
-           ),
+-          ),
 -        ),
-+        ],
-+        if (method != kUseTemporaryPassword &&
-+            !isChangePermanentPasswordDisabled())
-+          opens('Đặt mật khẩu cố định', '', locked ? null : setPasswordDialog),
-       ],
+-      ],
 -    );
 -  }
 -}
@@ -4912,9 +4968,9 @@ index 724c470..15e315a 100644
 -          groupValue: groupValue,
 -          label: 'Scale adaptive',
 -          onChanged: isOptFixed ? null : onChanged),
-     ]);
-   }
- 
+-    ]);
+-  }
+-
 -  Widget scrollStyle(BuildContext context) {
 -    final isOptFixed = isOptionFixed(kOptionScrollStyle);
 -    onChanged(String value) async {
@@ -4958,46 +5014,10 @@ index 724c470..15e315a 100644
 -                  ? null
 -                  : onEdgeScrollEdgeThicknessChanged,
 -            )),
-+  Widget _permissions() {
-+    final stored = bind.mainGetOptionSync(key: kOptionAccessMode);
-+    final mode = ['full', 'view'].contains(stored) ? stored : '';
-+    Widget allow(String label, String key) =>
-+        option(label, key, enabled: !locked, sub: true);
-+    return NearGroup(title: 'Máy kết nối tới được làm gì', children: [
-+      choice<String>(
-+          'Quyền',
-+          {
-+            'full': 'Mọi việc',
-+            'view': 'Chỉ xem màn hình',
-+            '': 'Tự chọn',
-+          },
-+          mode,
-+          (v) => bind.mainSetOption(
-+              key: kOptionAccessMode,
-+              value: v.isEmpty ? defaultOptionAccessMode : v),
-+          enabled: !locked && !isOptionFixed(kOptionAccessMode)),
-+      if (mode.isEmpty) ...[
-+        allow('Dùng chuột và bàn phím', kOptionEnableKeyboard),
-+        allow('Dùng chung clipboard', kOptionEnableClipboard),
-+        allow('Gửi và nhận file', kOptionEnableFileTransfer),
-+        allow('Nghe âm thanh', kOptionEnableAudio),
-+        allow('Xem camera', kOptionEnableCamera),
-+        allow('Chạy dòng lệnh', kOptionEnableTerminal),
-+        allow('Nối cổng mạng', kOptionEnableTunnel),
-+        allow('Khởi động lại máy', kOptionEnableRemoteRestart),
-+        allow('Ghi hình', kOptionEnableRecordSession),
-+        if (isWindows) ...[
-+          allow('Chặn chuột và bàn phím của máy này', kOptionEnableBlockInput),
-+          allow('In ra máy in', kOptionEnableRemotePrinter),
-+        ],
-+        if (bind.mainSupportedPrivacyModeImpls() != '[]')
-+          allow('Che màn hình máy này', kOptionEnablePrivacyMode),
-+        allow('Đổi cài đặt NearPC trên máy này',
-+            kOptionAllowRemoteConfigModification),
-       ],
-     ]);
-   }
- 
+-      ],
+-    ]);
+-  }
+-
 -  Widget imageQuality(BuildContext context) {
 -    onChanged(String value) async {
 -      await bind.mainSetUserDefaultOption(
@@ -5045,35 +5065,13 @@ index 724c470..15e315a 100644
 -          key: kKeyTrackpadSpeed, value: v.toString());
 -      // It's better to notify all sessions that the default speed is changed.
 -      // But it may also be ok to take effect in the next connection.
-+  Widget _limits() {
-+    final has2fa = bind.mainHasValid2FaSync();
-+    final hasBot = bind.mainHasValidBotSync();
-+    final trusted = mainGetBoolOptionSync(kOptionEnableTrustedDevices);
-+    toggleDialog(bool on, String question,
-+        void Function({Function()? callback}) change) {
-+      if (on) {
-+        change(callback: refresh);
-+      } else {
-+        CommonConfirmDialog(
-+            gFFI.dialogManager, question, () => change(callback: refresh));
-+      }
-     }
- 
+-    }
+-
 -    return _Card(title: 'Default trackpad speed', children: [
 -      TrackpadSpeedWidget(
 -        value: curSpeed,
 -        onDebouncer: onDebouncer,
-+    String used(bool on) => on ? 'Đang dùng' : 'Chưa đặt';
-+    return NearGroup(title: 'Bảo vệ thêm', children: [
-+      NearRow.toggle(
-+        label: 'Xác thực hai bước',
-+        note: 'Máy kết nối phải nhập thêm mã từ ứng dụng xác thực.',
-+        value: has2fa,
-+        onChanged: locked
-+            ? null
-+            : (on) => toggleDialog(
-+                on, translate('cancel-2fa-confirm-tip'), change2fa),
-       ),
+-      ),
 -    ]);
 -  }
 -
@@ -5085,40 +5083,7 @@ index 724c470..15e315a 100644
 -          translate('Map mode'),
 -          translate('Translate mode'),
 -          translate('Legacy mode'),
-+      if (has2fa) ...[
-+        NearRow.toggle(
-+          label: 'Nhận mã qua Telegram',
-+          sub: true,
-+          value: hasBot,
-+          onChanged: locked
-+              ? null
-+              : (on) => toggleDialog(
-+                  on, translate('cancel-bot-confirm-tip'), changeBot),
-+        ),
-+        option('Nhớ máy đã xác thực', kOptionEnableTrustedDevices,
-+            enabled: !locked, sub: true),
-+        if (trusted) ...[
-+          choice<String>(
-+              'Nhớ trong',
-+              {
-+                '1': '1 ngày',
-+                '7': '7 ngày',
-+                '30': '30 ngày',
-+                '90': '90 ngày',
-+                '0': 'Mãi mãi',
-+              },
-+              ['1', '7', '30', '90', '0'].contains(bind.mainGetOptionSync(
-+                      key: kOptionTrustedDeviceExpiration))
-+                  ? bind.mainGetOptionSync(key: kOptionTrustedDeviceExpiration)
-+                  : '90',
-+              (v) => bind.mainSetOption(
-+                  key: kOptionTrustedDeviceExpiration, value: v),
-+              enabled:
-+                  !locked && !isOptionFixed(kOptionTrustedDeviceExpiration),
-+              sub: true),
-+          opens('Các máy đã nhớ', '',
-+              locked ? null : () => manageTrustedDeviceDialog()),
-         ],
+-        ],
 -        initialKey: bind.mainGetUserDefaultOption(key: kOptionKeyboardMode),
 -        enabled: !isOptionFixed(kOptionKeyboardMode),
 -        onChanged: (mode) async {
@@ -5271,7 +5236,7 @@ index 724c470..15e315a 100644
 -      controller: scrollController,
 -      children: [
 -        _Card(title: 'Account', children: [accountAction(), useInfo()]),
-       ],
+-      ],
 -    ).marginOnly(bottom: _kListViewBottomMargin);
 -  }
 -
@@ -5285,44 +5250,8 @@ index 724c470..15e315a 100644
 -                  ? loginDialog()
 -                  : logOutConfirmDialog()
 -            }));
-+      opens(
-+          'Chỉ cho các IP này kết nối',
-+          used(ipListNotEmpty(kOptionWhitelist)),
-+          locked || isOptionFixed(kOptionWhitelist)
-+              ? null
-+              : () => changeIpList(kOptionWhitelist, callback: refresh)),
-+      opens(
-+          'Chặn các IP này',
-+          used(ipListNotEmpty(kOptionIpBlacklist)),
-+          locked || isOptionFixed(kOptionIpBlacklist)
-+              ? null
-+              : () => changeIpList(kOptionIpBlacklist, callback: refresh)),
-+      opens(
-+          'Chỉ cho các ID này kết nối',
-+          used(idWhitelistNotEmpty()),
-+          locked || isOptionFixed(kOptionIdWhitelist)
-+              ? null
-+              : () => changeIdWhiteList(callback: refresh)),
-+      option('Tự ngắt khi không ai dùng', kOptionAllowAutoDisconnect,
-+          enabled: !locked),
-+      if (mainGetBoolOptionSync(kOptionAllowAutoDisconnect))
-+        number('Sau số phút', kOptionAutoDisconnectTimeout, '10', 65535,
-+            enabled: !locked),
-+      if (bind.mainIsInstalled())
-+        option('Chỉ nhận kết nối khi NearPC đang mở',
-+            'allow-only-conn-window-open',
-+            enabled: !locked),
-+      if (bind.mainIsInstalled() && !isUnlockPinDisabled())
-+        opens(
-+            'Mã PIN để mở khóa cài đặt',
-+            used(bind.mainGetUnlockPin().isNotEmpty),
-+            locked
-+                ? null
-+                : () =>
-+                    changeUnlockPinDialog(bind.mainGetUnlockPin(), refresh)),
-+    ]);
-   }
- 
+-  }
+-
 -  Widget useInfo() {
 -    return Obx(() => Offstage(
 -          offstage: gFFI.userModel.userName.value.isEmpty,
@@ -5331,34 +5260,7 @@ index 724c470..15e315a 100644
 -            decoration: BoxDecoration(
 -              color: Theme.of(context).colorScheme.surfaceContainerHighest,
 -              borderRadius: BorderRadius.circular(10),
-+  Widget _device() => NearGroup(title: 'Máy này trên mạng', children: [
-+        option('Cho máy cùng mạng nhìn thấy', 'enable-lan-discovery',
-+            enabled: !locked),
-+        option('Cho kết nối thẳng bằng địa chỉ IP', kOptionDirectServer,
-+            enabled: !locked),
-+        if (mainGetBoolOptionSync(kOptionDirectServer))
-+          number('Cổng', kOptionDirectAccessPort, '21118', 65535,
-+              enabled: !locked),
-+        if (isWindows && bind.mainIsInstalled())
-+          NearRow.toggle(
-+            label: 'Dùng chung phiên Remote Desktop của Windows',
-+            value: bind.mainIsShareRdp(),
-+            onChanged: locked
-+                ? null
-+                : (on) async {
-+                    await bind.mainSetShareRdp(enable: on);
-+                    refresh();
-+                  },
-+          ),
-+        if (!isChangeIdDisabled())
-+          ChangeNotifierProvider.value(
-+            value: gFFI.serverModel,
-+            child: Consumer<ServerModel>(
-+              builder: (context, model, child) => opens(
-+                  'Đổi ID của máy này',
-+                  model.serverId.text,
-+                  locked || model.connectStatus <= 0 ? null : changeIdDialog),
-             ),
+-            ),
 -            child: Builder(builder: (context) {
 -              final avatarWidget = _buildUserAvatar();
 -              return Row(
@@ -5397,7 +5299,7 @@ index 724c470..15e315a 100644
 -                ],
 -              );
 -            }),
-           ),
+-          ),
 -        )).marginOnly(left: 18, top: 16);
 -  }
 -
@@ -5410,9 +5312,8 @@ index 724c470..15e315a 100644
 -      size: 44,
 -    );
 -  }
-+      ]);
- }
- 
+-}
+-
 -class _Checkbox extends StatefulWidget {
 -  final String label;
 -  final bool Function() getValue;
@@ -5424,23 +5325,17 @@ index 724c470..15e315a 100644
 -      required this.getValue,
 -      required this.setValue})
 -      : super(key: key);
-+class _Network extends StatefulWidget {
-+  const _Network({Key? key}) : super(key: key);
- 
-   @override
+-
+-  @override
 -  State<_Checkbox> createState() => _CheckboxState();
-+  State<_Network> createState() => _NetworkState();
- }
- 
+-}
+-
 -class _CheckboxState extends State<_Checkbox> {
 -  var value = false;
-+class _NetworkState extends _LockedPageState<_Network> {
-+  bool _publicServer = false;
- 
-   @override
+-
+-  @override
 -  initState() {
-+  void initState() {
-     super.initState();
+-    super.initState();
 -    value = widget.getValue();
 -  }
 -
@@ -5450,12 +5345,8 @@ index 724c470..15e315a 100644
 -      await widget.setValue(b);
 -      setState(() {
 -        value = widget.getValue();
-+    if (!isWeb) {
-+      bind.mainIsUsingPublicServer().then((v) {
-+        _publicServer = v;
-+        refresh();
-       });
-     }
+-      });
+-    }
 -
 -    return GestureDetector(
 -      child: Row(
@@ -5467,126 +5358,57 @@ index 724c470..15e315a 100644
 -          Expanded(
 -            child: Text(translate(widget.label)),
 -          )
--        ],
++          final needsOne = v == kUsePermanentPassword &&
++              await bind.mainGetCommon(key: 'permanent-password-set') !=
++                  'true' &&
++              !isChangePermanentPasswordDisabled();
++          if (needsOne) {
++            setPasswordDialog(notEmptyCallback: apply);
++          } else {
++            await apply();
++          }
++        }, enabled: !locked),
++        if (oneTime) ...[
++          choice<String>(
++              'Độ dài mật khẩu dùng một lần',
++              {'6': '6 ký tự', '8': '8 ký tự', '10': '10 ký tự'},
++              model.temporaryPasswordLength, (v) async {
++            await model.setTemporaryPasswordLength(v);
++            await model.updatePasswordModel();
++          }, enabled: !locked, sub: true),
++          NearRow.toggle(
++            label: 'Chỉ gồm chữ số',
++            sub: true,
++            value: model.allowNumericOneTimePassword,
++            onChanged:
++                locked || isOptionFixed(kOptionAllowNumericOneTimePassword)
++                    ? null
++                    : (_) => model.switchAllowNumericOneTimePassword(),
++          ),
+         ],
 -      ).marginOnly(left: _kCheckBoxLeftMargin),
 -      onTap: () => onChanged(!value),
 -    );
-   }
-+
-+  @override
-+  Widget build(BuildContext context) => page([
-+        if (!isWeb && !bind.isIncomingOnly())
-+          NearGroup(title: 'Nối thẳng giữa hai máy', children: [
-+            option('Qua UDP', kOptionEnableUdpPunch,
-+                note: 'Nhanh nhất khi mạng cho phép.', local: true),
-+            option('Qua TCP', kOptionEnableTcpPunch, local: true),
-+            option('Qua IPv6', kOptionEnableIpv6Punch, local: true),
-+            option('Qua WebRTC', kOptionEnableWebrtc, local: true),
-+          ]),
-+        lockNotice(),
-+        lockable([
-+          NearGroup(title: 'Máy chủ', children: [
-+            opens(
-+                'Máy chủ ID và trung chuyển',
-+                _publicServer ? 'Công cộng' : 'Riêng',
-+                locked
-+                    ? null
-+                    : () => showServerSettings(
-+                        gFFI.dialogManager, (f) => setState(f))),
-+            if (!isWeb) opens('Proxy', '', locked ? null : changeSocks5Proxy),
-+            if (!isWeb)
-+              option('Đi qua WebSocket', kOptionAllowWebSocket,
-+                  note: 'Dùng khi mạng chặn các cổng khác.', enabled: !locked),
-+            if (!isWeb && !_publicServer) ...[
-+              option('Chấp nhận máy chủ dùng TLS cũ',
-+                  kOptionAllowInsecureTLSFallback,
-+                  enabled: !locked),
-+              if (!bind.isOutgoingOnly())
-+                option('Tắt UDP', kOptionDisableUdp,
-+                    enabled: !locked,
-+                    get: () =>
-+                        bind.mainGetOptionSync(key: kOptionDisableUdp) == 'Y',
-+                    set: (v) => bind.mainSetOption(
-+                        key: kOptionDisableUdp, value: v ? 'Y' : 'N')),
-+            ],
-+          ]),
-+        ]),
-+      ]);
- }
- 
+-  }
+-}
+-
 -class _Printer extends StatefulWidget {
 -  const _Printer({super.key});
-+/// Things that work as they are, for when they do not.
-+class _Advanced extends StatefulWidget {
-+  const _Advanced({Key? key}) : super(key: key);
- 
-   @override
+-
+-  @override
 -  State<_Printer> createState() => __PrinterState();
-+  State<_Advanced> createState() => _AdvancedState();
- }
- 
+-}
+-
 -class __PrinterState extends State<_Printer> {
-+class _AdvancedState extends _PageState<_Advanced> {
-+  final _printerError = ''.obs;
-+
-   @override
-   Widget build(BuildContext context) {
+-  @override
+-  Widget build(BuildContext context) {
 -    final scrollController = ScrollController();
 -    return ListView(controller: scrollController, children: [
 -      outgoing(context),
 -      incoming(context),
 -    ]).marginOnly(bottom: _kListViewBottomMargin);
-+    final controls = !bind.isIncomingOnly();
-+    return page([
-+      if (!isWeb)
-+        NearGroup(title: 'Xử lý hình ảnh', children: [
-+          if (bind.mainHasHwcodec() || bind.mainHasVram())
-+            option('Nén và giải nén bằng card màn hình', kOptionEnableHwcodec,
-+                then: (on) {
-+              if (on) bind.mainCheckHwcodec();
-+            }),
-+          if (controls) _codec(),
-+          if (!bind.isOutgoingOnly())
-+            option('Tự giảm chất lượng khi mạng chậm', kOptionEnableAbr),
-+          if (isWindows)
-+            option('Chụp màn hình bằng DirectX', kOptionDirectxCapture),
-+          if (controls) ...[
-+            option('Vẽ hình bằng texture', kOptionTextureRender,
-+                get: bind.mainGetUseTextureRender,
-+                set: (v) => bind.mainSetLocalOption(
-+                    key: kOptionTextureRender, value: v ? 'Y' : 'N')),
-+            if (isWindows)
-+              option('Vẽ hình bằng Direct3D', kOptionD3DRender, local: true),
-+            if (isLinux)
-+              option('Luôn vẽ bằng phần mềm', kOptionAllowAlwaysSoftwareRender),
-+          ],
-+        ]),
-+      if (controls)
-+        NearGroup(title: 'Khi điều khiển máy khác', children: [
-+          sessionOption(
-+              'Hình chạy theo con trỏ của máy kia', kOptionFollowRemoteCursor),
-+          sessionOption('Hình chạy theo cửa sổ đang dùng của máy kia',
-+              kOptionFollowRemoteWindow),
-+          sessionOption('Phóng to con trỏ theo hình', kOptionZoomCursor),
-+          if (isWindows)
-+            option(
-+                'Nhận chữ Unicode từ ứng dụng khác', kOptionAllowUnicodeInput,
-+                note: 'Cho các ứng dụng tự gõ mật khẩu như KeePassXC.',
-+                local: true),
-+          if (!isWeb)
-+            option('Gộp các cổng đã nối vào một kết nối',
-+                kOptionEnablePortForwardMux,
-+                local: true),
-+          sessionOption(
-+              'Giữ dòng lệnh chạy khi mất kết nối', kOptionTerminalPersistent),
-+          sessionOption('Cho dòng lệnh chép vào clipboard',
-+              kOptionAllowTerminalClipboardWrite),
-+        ]),
-+      _privacy(),
-+      if (isWindows) _printing(),
-+    ]);
-   }
- 
+-  }
+-
 -  Widget outgoing(BuildContext context) {
 -    final isSupportPrinterDriver =
 -        bind.mainGetCommonSync(key: 'is-support-printer-driver') == 'true';
@@ -5649,13 +5471,7 @@ index 724c470..15e315a 100644
 -        alignment: Alignment.topLeft,
 -        child: Text(translate('printer-{$appName}-ready-tip')),
 -      ).marginOnly(left: _kCardLeftMargin);
-+  Widget _codec() {
-+    Map codecs = {};
-+    try {
-+      codecs = jsonDecode(bind.mainSupportedHwdecodings()) as Map;
-+    } catch (e) {
-+      debugPrint('failed to parse supported hwdecodings, err=$e');
-     }
+-    }
 -
 -    final installed = bind.mainIsInstalled();
 -    // `is-printer-installed` may fail, but it's rare case.
@@ -5672,42 +5488,12 @@ index 724c470..15e315a 100644
 -        if (installed && !isPrinterInstalled) tipPrinterNotInstalled(),
 -        if (installed && isPrinterInstalled) tipReady()
 -      ]);
-+    final items = {
-+      'auto': 'Tự chọn',
-+      'vp8': 'VP8',
-+      'vp9': 'VP9',
-+      'av1': 'AV1',
-+      if (codecs['h264'] == true) 'h264': 'H.264',
-+      if (codecs['h265'] == true) 'h265': 'H.265',
-+    };
-+    final value = bind.mainGetUserDefaultOption(key: kOptionCodecPreference);
-+    return choice<String>(
-+        'Kiểu nén hình',
-+        items,
-+        items.containsKey(value) ? value : 'auto',
-+        (v) => bind.mainSetUserDefaultOption(
-+            key: kOptionCodecPreference, value: v),
-+        enabled: !isOptionFixed(kOptionCodecPreference));
-+  }
-+
-+  Widget _privacy() {
-+    const key = 'privacy-mode-impl-key';
-+    List impls = [];
-+    try {
-+      impls = jsonDecode(bind.mainSupportedPrivacyModeImpls()) as List;
-+    } catch (e) {
-+      debugPrint('failed to parse supported privacy mode impls, err=$e');
-     }
+-    }
 -    return _Card(title: 'Outgoing Print Jobs', children: children);
-+    if (impls.length < 2) return const SizedBox.shrink();
-+    final items = {
-+      for (final e in impls) e[0] as String: translate(e[1] as String)
-+    };
-+    var value = bind.mainGetOptionSync(key: key);
-+    if (value.isEmpty) value = bind.mainDefaultPrivacyModeImpl();
-+    return NearGroup(children: [
-+      choice<String>('Cách che màn hình', items, value,
-+          (v) => bind.mainSetOption(key: key, value: v)),
++        if (method != kUseTemporaryPassword &&
++            !isChangePermanentPasswordDisabled())
++          opens('Đặt mật khẩu cố định', '', locked ? null : setPasswordDialog),
++      ],
 +    ]);
    }
  
@@ -5745,35 +5531,18 @@ index 724c470..15e315a 100644
 -            await bind.mainSetLocalOption(
 -                key: kKeyPrinterSelected, value: value);
 -            setState(() {});
-+  Widget _printing() {
-+    final options = PrinterOptions.load();
-+    final supported =
-+        bind.mainGetCommonSync(key: 'is-support-printer-driver') == 'true';
-+    final ready = bind.mainGetCommonSync(key: 'is-printer-installed') == 'true';
-+    final installed = bind.mainIsInstalled();
-+    return NearGroup(title: 'In từ xa', children: [
-+      Obx(() => NearRow(
-+            label: 'Máy in NearPC',
-+            note: _printerError.value.isNotEmpty
-+                ? _printerError.value
-+                : !supported
-+                    ? 'Cần Windows 10 trở lên.'
-+                    : !installed
-+                        ? 'Cần cài NearPC vào máy trước.'
-+                        : ready
-+                            ? 'Đã sẵn sàng. Chọn máy in này để in ra máy đang điều khiển.'
-+                            : 'Để in tài liệu của máy này ra máy đang điều khiển.',
-+            trailing: supported && installed && !ready
-+                ? NearSmallButton('Cài máy in', _installPrinter)
-+                : null,
-+          )),
++  Widget _permissions() {
++    final stored = bind.mainGetOptionSync(key: kOptionAccessMode);
++    final mode = ['full', 'view'].contains(stored) ? stored : '';
++    Widget allow(String label, String key) =>
++        option(label, key, enabled: !locked, sub: true);
++    return NearGroup(title: 'Máy kết nối tới được làm gì', children: [
 +      choice<String>(
-+          'Khi máy kia gửi bản in',
++          'Quyền',
 +          {
-+            kValuePrinterIncomingJobDismiss: 'Bỏ qua',
-+            kValuePrinterIncomingJobDefault: 'In ra máy in mặc định',
-+            if (options.printerNames.isNotEmpty)
-+              kValuePrinterIncomingJobSelected: 'In ra máy in tôi chọn',
++            'full': 'Mọi việc',
++            'view': 'Chỉ xem màn hình',
++            '': 'Tự chọn',
            },
 -        ).marginOnly(left: 10),
 -      _OptionCheckBox(
@@ -5783,24 +5552,30 @@ index 724c470..15e315a 100644
 -        isServer: false,
 -        enabled: printerOptions.action != kValuePrinterIncomingJobDismiss,
 -      )
-+          options.action, (v) async {
-+        await bind.mainSetLocalOption(
-+            key: kKeyPrinterIncomingJobAction, value: v);
-+        if (v == kValuePrinterIncomingJobSelected &&
-+            options.printerName.isEmpty) {
-+          await bind.mainSetLocalOption(
-+              key: kKeyPrinterSelected, value: options.printerNames.first);
-+        }
-+      }),
-+      if (options.action == kValuePrinterIncomingJobSelected)
-+        choice<String>(
-+            'Máy in',
-+            {for (final e in options.printerNames) e: e},
-+            options.printerName,
-+            (v) => bind.mainSetLocalOption(key: kKeyPrinterSelected, value: v),
-+            sub: true),
-+      if (options.action != kValuePrinterIncomingJobDismiss)
-+        option('In ngay, không hỏi', kKeyPrinterAllowAutoPrint, local: true),
++          mode,
++          (v) => bind.mainSetOption(
++              key: kOptionAccessMode,
++              value: v.isEmpty ? defaultOptionAccessMode : v),
++          enabled: !locked && !isOptionFixed(kOptionAccessMode)),
++      if (mode.isEmpty) ...[
++        allow('Dùng chuột và bàn phím', kOptionEnableKeyboard),
++        allow('Dùng chung clipboard', kOptionEnableClipboard),
++        allow('Gửi và nhận file', kOptionEnableFileTransfer),
++        allow('Nghe âm thanh', kOptionEnableAudio),
++        allow('Xem camera', kOptionEnableCamera),
++        allow('Chạy dòng lệnh', kOptionEnableTerminal),
++        allow('Nối cổng mạng', kOptionEnableTunnel),
++        allow('Khởi động lại máy', kOptionEnableRemoteRestart),
++        allow('Ghi hình', kOptionEnableRecordSession),
++        if (isWindows) ...[
++          allow('Chặn chuột và bàn phím của máy này', kOptionEnableBlockInput),
++          allow('In ra máy in', kOptionEnableRemotePrinter),
++        ],
++        if (bind.mainSupportedPrivacyModeImpls() != '[]')
++          allow('Che màn hình máy này', kOptionEnablePrivacyMode),
++        allow('Đổi cài đặt NearPC trên máy này',
++            kOptionAllowRemoteConfigModification),
++      ],
      ]);
    }
 -}
@@ -5984,27 +5759,110 @@ index 724c470..15e315a 100644
 -      final readOption = getOpt();
 -      if (reverse) {
 -        ref.value = !readOption;
-+  void _installPrinter() {
-+    _printerError.value = '';
-+    platformFFI.registerEventHandler(
-+        'install-printer-res', 'install-printer-res', (evt) async {
-+      if (evt['success'] as bool) {
-+        refresh();
++  Widget _limits() {
++    final has2fa = bind.mainHasValid2FaSync();
++    final hasBot = bind.mainHasValidBotSync();
++    final trusted = mainGetBoolOptionSync(kOptionEnableTrustedDevices);
++    toggleDialog(bool on, String question,
++        void Function({Function()? callback}) change) {
++      if (on) {
++        change(callback: refresh);
        } else {
 -        ref.value = readOption;
-+        _printerError.value = evt['msg'] as String;
++        CommonConfirmDialog(
++            gFFI.dialogManager, question, () => change(callback: refresh));
        }
 -      update?.call(readOption);
--    }
-+    }, replace: true);
-+    bind.mainSetCommon(key: 'install-printer', value: '');
-   }
--
+     }
+-  }
+ 
 -  if (fakeValue != null) {
 -    ref.value = fakeValue;
 -    enabled = false;
--  }
--
++    String used(bool on) => on ? 'Đang dùng' : 'Chưa đặt';
++    return NearGroup(title: 'Bảo vệ thêm', children: [
++      NearRow.toggle(
++        label: 'Xác thực hai bước',
++        note: 'Máy kết nối phải nhập thêm mã từ ứng dụng xác thực.',
++        value: has2fa,
++        onChanged: locked
++            ? null
++            : (on) => toggleDialog(
++                on, translate('cancel-2fa-confirm-tip'), change2fa),
++      ),
++      if (has2fa) ...[
++        NearRow.toggle(
++          label: 'Nhận mã qua Telegram',
++          sub: true,
++          value: hasBot,
++          onChanged: locked
++              ? null
++              : (on) => toggleDialog(
++                  on, translate('cancel-bot-confirm-tip'), changeBot),
++        ),
++        option('Nhớ máy đã xác thực', kOptionEnableTrustedDevices,
++            enabled: !locked, sub: true),
++        if (trusted) ...[
++          choice<String>(
++              'Nhớ trong',
++              {
++                '1': '1 ngày',
++                '7': '7 ngày',
++                '30': '30 ngày',
++                '90': '90 ngày',
++                '0': 'Mãi mãi',
++              },
++              ['1', '7', '30', '90', '0'].contains(bind.mainGetOptionSync(
++                      key: kOptionTrustedDeviceExpiration))
++                  ? bind.mainGetOptionSync(key: kOptionTrustedDeviceExpiration)
++                  : '90',
++              (v) => bind.mainSetOption(
++                  key: kOptionTrustedDeviceExpiration, value: v),
++              enabled:
++                  !locked && !isOptionFixed(kOptionTrustedDeviceExpiration),
++              sub: true),
++          opens('Các máy đã nhớ', '',
++              locked ? null : () => manageTrustedDeviceDialog()),
++        ],
++      ],
++      opens(
++          'Chỉ cho các IP này kết nối',
++          used(ipListNotEmpty(kOptionWhitelist)),
++          locked || isOptionFixed(kOptionWhitelist)
++              ? null
++              : () => changeIpList(kOptionWhitelist, callback: refresh)),
++      opens(
++          'Chặn các IP này',
++          used(ipListNotEmpty(kOptionIpBlacklist)),
++          locked || isOptionFixed(kOptionIpBlacklist)
++              ? null
++              : () => changeIpList(kOptionIpBlacklist, callback: refresh)),
++      opens(
++          'Chỉ cho các ID này kết nối',
++          used(idWhitelistNotEmpty()),
++          locked || isOptionFixed(kOptionIdWhitelist)
++              ? null
++              : () => changeIdWhiteList(callback: refresh)),
++      option('Tự ngắt khi không ai dùng', kOptionAllowAutoDisconnect,
++          enabled: !locked),
++      if (mainGetBoolOptionSync(kOptionAllowAutoDisconnect))
++        number('Sau số phút', kOptionAutoDisconnectTimeout, '10', 65535,
++            enabled: !locked),
++      if (bind.mainIsInstalled())
++        option('Chỉ nhận kết nối khi NearPC đang mở',
++            'allow-only-conn-window-open',
++            enabled: !locked),
++      if (bind.mainIsInstalled() && !isUnlockPinDisabled())
++        opens(
++            'Mã PIN để mở khóa cài đặt',
++            used(bind.mainGetUnlockPin().isNotEmpty),
++            locked
++                ? null
++                : () =>
++                    changeUnlockPinDialog(bind.mainGetUnlockPin(), refresh)),
++    ]);
+   }
+ 
 -  return GestureDetector(
 -    child: Obx(
 -      () => Row(
@@ -6016,7 +5874,37 @@ index 724c470..15e315a 100644
 -          Offstage(
 -            offstage: !ref.value || checkedIcon == null,
 -            child: checkedIcon?.marginOnly(right: 5),
--          ),
++  Widget _device() => NearGroup(title: 'Máy này trên mạng', children: [
++        option('Cho máy cùng mạng nhìn thấy', 'enable-lan-discovery',
++            enabled: !locked),
++        NearRow.toggle(
++          label: 'Cho nối thẳng khi máy chủ không trả lời',
++          note: 'Chỉ dành cho máy đã từng kết nối với máy này.',
++          value: bind.mainGetOptionSync(key: kOptionNearDirect) != 'N',
++          onChanged: locked
++              ? null
++              : (on) async {
++                  await bind.mainSetOption(
++                      key: kOptionNearDirect, value: on ? '' : 'N');
++                  refresh();
++                },
++        ),
++        option('Cho kết nối thẳng bằng địa chỉ IP', kOptionDirectServer,
++            enabled: !locked),
++        if (mainGetBoolOptionSync(kOptionDirectServer))
++          number('Cổng', kOptionDirectAccessPort, '21118', 65535,
++              enabled: !locked),
++        if (isWindows && bind.mainIsInstalled())
++          NearRow.toggle(
++            label: 'Dùng chung phiên Remote Desktop của Windows',
++            value: bind.mainIsShareRdp(),
++            onChanged: locked
++                ? null
++                : (on) async {
++                    await bind.mainSetShareRdp(enable: on);
++                    refresh();
++                  },
+           ),
 -          // Without `trailing`, keep the original Expanded(Text) layout.
 -          if (trailing == null)
 -            Expanded(
@@ -6030,7 +5918,15 @@ index 724c470..15e315a 100644
 -                translate(label),
 -                style: TextStyle(color: disabledTextColor(context, enabled)),
 -              ),
--            ),
++        if (!isChangeIdDisabled())
++          ChangeNotifierProvider.value(
++            value: gFFI.serverModel,
++            child: Consumer<ServerModel>(
++              builder: (context, model, child) => opens(
++                  'Đổi ID của máy này',
++                  model.serverId.text,
++                  locked || model.connectStatus <= 0 ? null : changeIdDialog),
+             ),
 -            trailing,
 -            const Spacer(),
 -          ],
@@ -6075,16 +5971,18 @@ index 724c470..15e315a 100644
 -    ).marginOnly(left: _kRadioLeftMargin),
 -    onTap: () => onChange2?.call(value),
 -  );
++          ),
++      ]);
  }
  
 -class WaylandCard extends StatefulWidget {
 -  const WaylandCard({Key? key}) : super(key: key);
-+class _About extends StatefulWidget {
-+  const _About({Key? key}) : super(key: key);
++class _Network extends StatefulWidget {
++  const _Network({Key? key}) : super(key: key);
  
    @override
 -  State<WaylandCard> createState() => _WaylandCardState();
-+  State<_About> createState() => _AboutState();
++  State<_Network> createState() => _NetworkState();
  }
  
 -class _WaylandCardState extends State<WaylandCard> {
@@ -6105,12 +6003,8 @@ index 724c470..15e315a 100644
 -  //
 -  // We may add it back in the future if needed.
 -  final showResetInhibitorPermission = false;
-+class _AboutState extends _PageState<_About> {
-+  String _version = '';
-+  String _buildDate = '';
-+  String _fingerprint = '';
-+  String _id = '';
-+  bool _checking = false;
++class _NetworkState extends _LockedPageState<_Network> {
++  bool _publicServer = false;
  
    @override
    void initState() {
@@ -6126,22 +6020,75 @@ index 724c470..15e315a 100644
 -          _clearShortcutsInhibitorFailedMsg.value =
 -              evt['msg'] as String? ?? 'Unknown error';
 -        }
--      });
--    }
--  }
--
--  @override
++    if (!isWeb) {
++      bind.mainIsUsingPublicServer().then((v) {
++        _publicServer = v;
++        refresh();
+       });
+     }
+   }
+ 
+   @override
 -  void dispose() {
 -    if (showResetInhibitorPermission) {
 -      platformFFI.unregisterEventHandler(
 -          _kClearShortcutsInhibitorEventKey, _kClearShortcutsInhibitorEventKey);
 -    }
 -    super.dispose();
-+    _load();
-   }
+-  }
++  Widget build(BuildContext context) => page([
++        if (!isWeb && !bind.isIncomingOnly())
++          NearGroup(title: 'Nối thẳng giữa hai máy', children: [
++            option('Qua UDP', kOptionEnableUdpPunch,
++                note: 'Nhanh nhất khi mạng cho phép.', local: true),
++            option('Qua TCP', kOptionEnableTcpPunch, local: true),
++            option('Qua IPv6', kOptionEnableIpv6Punch, local: true),
++            option('Qua WebRTC', kOptionEnableWebrtc, local: true),
++          ]),
++        lockNotice(),
++        lockable([
++          NearGroup(title: 'Máy chủ', children: [
++            opens(
++                'Máy chủ ID và trung chuyển',
++                _publicServer ? 'Công cộng' : 'Riêng',
++                locked
++                    ? null
++                    : () => showServerSettings(
++                        gFFI.dialogManager, (f) => setState(f))),
++            if (!isWeb) opens('Proxy', '', locked ? null : changeSocks5Proxy),
++            if (!isWeb)
++              option('Đi qua WebSocket', kOptionAllowWebSocket,
++                  note: 'Dùng khi mạng chặn các cổng khác.', enabled: !locked),
++            if (!isWeb && !_publicServer) ...[
++              option('Chấp nhận máy chủ dùng TLS cũ',
++                  kOptionAllowInsecureTLSFallback,
++                  enabled: !locked),
++              if (!bind.isOutgoingOnly())
++                option('Tắt UDP', kOptionDisableUdp,
++                    enabled: !locked,
++                    get: () =>
++                        bind.mainGetOptionSync(key: kOptionDisableUdp) == 'Y',
++                    set: (v) => bind.mainSetOption(
++                        key: kOptionDisableUdp, value: v ? 'Y' : 'N')),
++            ],
++          ]),
++        ]),
++      ]);
++}
++
++/// Things that work as they are, for when they do not.
++class _Advanced extends StatefulWidget {
++  const _Advanced({Key? key}) : super(key: key);
++
++  @override
++  State<_Advanced> createState() => _AdvancedState();
++}
++
++class _AdvancedState extends _PageState<_Advanced> {
++  final _printerError = ''.obs;
  
--  @override
--  Widget build(BuildContext context) {
+   @override
+   Widget build(BuildContext context) {
 -    return futureBuilder(
 -      future: bind.mainHandleWaylandScreencastRestoreToken(
 -          key: restoreTokenKey, value: "get"),
@@ -6164,7 +6111,30 @@ index 724c470..15e315a 100644
 -              alignment: Alignment.topLeft,
 -              child: Text(translate('drm-capture-tip')),
 -            ).marginOnly(left: _kCardLeftMargin),
--          ],
++    final controls = !bind.isIncomingOnly();
++    return page([
++      if (!isWeb)
++        NearGroup(title: 'Xử lý hình ảnh', children: [
++          if (bind.mainHasHwcodec() || bind.mainHasVram())
++            option('Nén và giải nén bằng card màn hình', kOptionEnableHwcodec,
++                then: (on) {
++              if (on) bind.mainCheckHwcodec();
++            }),
++          if (controls) _codec(),
++          if (!bind.isOutgoingOnly())
++            option('Tự giảm chất lượng khi mạng chậm', kOptionEnableAbr),
++          if (isWindows)
++            option('Chụp màn hình bằng DirectX', kOptionDirectxCapture),
++          if (controls) ...[
++            option('Vẽ hình bằng texture', kOptionTextureRender,
++                get: bind.mainGetUseTextureRender,
++                set: (v) => bind.mainSetLocalOption(
++                    key: kOptionTextureRender, value: v ? 'Y' : 'N')),
++            if (isWindows)
++              option('Vẽ hình bằng Direct3D', kOptionD3DRender, local: true),
++            if (isLinux)
++              option('Luôn vẽ bằng phần mềm', kOptionAllowAlwaysSoftwareRender),
+           ],
 -          if (restoreToken.isNotEmpty)
 -            _buildClearScreenSelection(context, restoreToken),
 -          if (hasShortcutsPermission)
@@ -6176,12 +6146,31 @@ index 724c470..15e315a 100644
 -        );
 -      },
 -    );
-+  Future<void> _load() async {
-+    _version = await bind.mainGetVersion();
-+    _buildDate = await bind.mainGetBuildDate();
-+    _fingerprint = await bind.mainGetFingerprint();
-+    _id = await bind.mainGetMyId();
-+    refresh();
++        ]),
++      if (controls)
++        NearGroup(title: 'Khi điều khiển máy khác', children: [
++          sessionOption(
++              'Hình chạy theo con trỏ của máy kia', kOptionFollowRemoteCursor),
++          sessionOption('Hình chạy theo cửa sổ đang dùng của máy kia',
++              kOptionFollowRemoteWindow),
++          sessionOption('Phóng to con trỏ theo hình', kOptionZoomCursor),
++          if (isWindows)
++            option(
++                'Nhận chữ Unicode từ ứng dụng khác', kOptionAllowUnicodeInput,
++                note: 'Cho các ứng dụng tự gõ mật khẩu như KeePassXC.',
++                local: true),
++          if (!isWeb)
++            option('Gộp các cổng đã nối vào một kết nối',
++                kOptionEnablePortForwardMux,
++                local: true),
++          sessionOption(
++              'Giữ dòng lệnh chạy khi mất kết nối', kOptionTerminalPersistent),
++          sessionOption('Cho dòng lệnh chép vào clipboard',
++              kOptionAllowTerminalClipboardWrite),
++        ]),
++      _privacy(),
++      if (isWindows) _printing(),
++    ]);
    }
  
 -  Widget _buildClearScreenSelection(BuildContext context, String restoreToken) {
@@ -6195,14 +6184,12 @@ index 724c470..15e315a 100644
 -      } else {
 -        setState(() {});
 -      }
-+  Future<void> _check() async {
-+    setState(() => _checking = true);
-+    bind.mainGetSoftwareUpdateUrl();
-+    await Future.delayed(const Duration(seconds: 4));
-+    _checking = false;
-+    refresh();
-+    if (stateGlobal.updateUrl.value.isEmpty) {
-+      showToast('Không thấy bản mới hơn.');
++  Widget _codec() {
++    Map codecs = {};
++    try {
++      codecs = jsonDecode(bind.mainSupportedHwdecodings()) as Map;
++    } catch (e) {
++      debugPrint('failed to parse supported hwdecodings, err=$e');
      }
 -
 -    showConfirmMsgBox() => msgBoxCommon(
@@ -6226,15 +6213,40 @@ index 724c470..15e315a 100644
 -            Theme.of(context).colorScheme.error.withOpacity(0.75)),
 -      ),
 -    );
-   }
- 
+-  }
+-
 -  Widget _buildClearShortcutsInhibitorPermission(BuildContext context) {
 -    onConfirm() {
 -      _clearShortcutsInhibitorFailedMsg.value = '';
 -      bind.mainSetCommon(
 -          key: "clear-gnome-shortcuts-inhibitor-permission", value: "");
 -      gFFI.dialogManager.dismissAll();
--    }
++    final items = {
++      'auto': 'Tự chọn',
++      'vp8': 'VP8',
++      'vp9': 'VP9',
++      'av1': 'AV1',
++      if (codecs['h264'] == true) 'h264': 'H.264',
++      if (codecs['h265'] == true) 'h265': 'H.265',
++    };
++    final value = bind.mainGetUserDefaultOption(key: kOptionCodecPreference);
++    return choice<String>(
++        'Kiểu nén hình',
++        items,
++        items.containsKey(value) ? value : 'auto',
++        (v) => bind.mainSetUserDefaultOption(
++            key: kOptionCodecPreference, value: v),
++        enabled: !isOptionFixed(kOptionCodecPreference));
++  }
++
++  Widget _privacy() {
++    const key = 'privacy-mode-impl-key';
++    List impls = [];
++    try {
++      impls = jsonDecode(bind.mainSupportedPrivacyModeImpls()) as List;
++    } catch (e) {
++      debugPrint('failed to parse supported privacy mode impls, err=$e');
+     }
 -
 -    showConfirmMsgBox() => msgBoxCommon(
 -            gFFI.dialogManager,
@@ -6267,24 +6279,21 @@ index 724c470..15e315a 100644
 -        style: ButtonStyle(
 -          backgroundColor: MaterialStateProperty.all<Color>(
 -              Theme.of(context).colorScheme.error.withOpacity(0.75)),
-+  Widget _copyable(String label, String value) => NearRow(
-+        label: label,
-+        note: value,
-+        trailing: NearIconButton(
-+          icon: NearIcons.copy,
-+          tooltip: 'Chép',
-+          width: 32,
-+          height: 32,
-+          onTap: () {
-+            Clipboard.setData(ClipboardData(text: value));
-+            showToast(translate('Copied'));
-+          },
-         ),
+-        ),
 -      ),
--    ]);
--  }
++    if (impls.length < 2) return const SizedBox.shrink();
++    final items = {
++      for (final e in impls) e[0] as String: translate(e[1] as String)
++    };
++    var value = bind.mainGetOptionSync(key: key);
++    if (value.isEmpty) value = bind.mainDefaultPrivacyModeImpl();
++    return NearGroup(children: [
++      choice<String>('Cách che màn hình', items, value,
++          (v) => bind.mainSetOption(key: key, value: v)),
+     ]);
+   }
 -}
--
+ 
 -// ignore: non_constant_identifier_names
 -Widget _Button(String label, Function() onPressed,
 -    {bool enabled = true, String? tip, ButtonStyle? style}) {
@@ -6300,7 +6309,56 @@ index 724c470..15e315a 100644
 -    child = button;
 -  } else {
 -    child = Tooltip(message: translate(tip), child: button);
--  }
++  Widget _printing() {
++    final options = PrinterOptions.load();
++    final supported =
++        bind.mainGetCommonSync(key: 'is-support-printer-driver') == 'true';
++    final ready = bind.mainGetCommonSync(key: 'is-printer-installed') == 'true';
++    final installed = bind.mainIsInstalled();
++    return NearGroup(title: 'In từ xa', children: [
++      Obx(() => NearRow(
++            label: 'Máy in NearPC',
++            note: _printerError.value.isNotEmpty
++                ? _printerError.value
++                : !supported
++                    ? 'Cần Windows 10 trở lên.'
++                    : !installed
++                        ? 'Cần cài NearPC vào máy trước.'
++                        : ready
++                            ? 'Đã sẵn sàng. Chọn máy in này để in ra máy đang điều khiển.'
++                            : 'Để in tài liệu của máy này ra máy đang điều khiển.',
++            trailing: supported && installed && !ready
++                ? NearSmallButton('Cài máy in', _installPrinter)
++                : null,
++          )),
++      choice<String>(
++          'Khi máy kia gửi bản in',
++          {
++            kValuePrinterIncomingJobDismiss: 'Bỏ qua',
++            kValuePrinterIncomingJobDefault: 'In ra máy in mặc định',
++            if (options.printerNames.isNotEmpty)
++              kValuePrinterIncomingJobSelected: 'In ra máy in tôi chọn',
++          },
++          options.action, (v) async {
++        await bind.mainSetLocalOption(
++            key: kKeyPrinterIncomingJobAction, value: v);
++        if (v == kValuePrinterIncomingJobSelected &&
++            options.printerName.isEmpty) {
++          await bind.mainSetLocalOption(
++              key: kKeyPrinterSelected, value: options.printerNames.first);
++        }
++      }),
++      if (options.action == kValuePrinterIncomingJobSelected)
++        choice<String>(
++            'Máy in',
++            {for (final e in options.printerNames) e: e},
++            options.printerName,
++            (v) => bind.mainSetLocalOption(key: kKeyPrinterSelected, value: v),
++            sub: true),
++      if (options.action != kValuePrinterIncomingJobDismiss)
++        option('In ngay, không hỏi', kKeyPrinterAllowAutoPrint, local: true),
++    ]);
+   }
 -  return Row(children: [
 -    child,
 -  ]).marginOnly(left: _kContentHMargin);
@@ -6380,7 +6438,6 @@ index 724c470..15e315a 100644
 -        ],
 -      ));
 -}
-+      );
  
 -_LabeledTextField(
 -    BuildContext context,
@@ -6406,24 +6463,8 @@ index 724c470..15e315a 100644
 -              style: TextStyle(
 -                fontSize: 16,
 -                color: disabledTextColor(context, enabled),
-+  @override
-+  Widget build(BuildContext context) => page([
-+        Padding(
-+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 22),
-+          child: Row(children: [
-+            const NearLogo(size: 48),
-+            const SizedBox(width: 16),
-+            Expanded(
-+              child: Column(
-+                crossAxisAlignment: CrossAxisAlignment.start,
-+                children: [
-+                  Text('NearPC',
-+                      style: Near.style(22, weight: FontWeight.w700)),
-+                  Text('Phiên bản $_version',
-+                      style: Near.style(13, color: Near.text2)),
-+                ],
-               ),
-             ),
+-              ),
+-            ),
 -          ),
 -          TextField(
 -            controller: controller,
@@ -6441,8 +6482,20 @@ index 724c470..15e315a 100644
 -      ),
 -    ],
 -  ).marginOnly(bottom: 8);
--}
--
++  void _installPrinter() {
++    _printerError.value = '';
++    platformFFI.registerEventHandler(
++        'install-printer-res', 'install-printer-res', (evt) async {
++      if (evt['success'] as bool) {
++        refresh();
++      } else {
++        _printerError.value = evt['msg'] as String;
++      }
++    }, replace: true);
++    bind.mainSetCommon(key: 'install-printer', value: '');
++  }
+ }
+ 
 -class _CountDownButton extends StatefulWidget {
 -  _CountDownButton({
 -    Key? key,
@@ -6453,24 +6506,36 @@ index 724c470..15e315a 100644
 -  final String text;
 -  final VoidCallback? onPressed;
 -  final int second;
--
--  @override
++class _About extends StatefulWidget {
++  const _About({Key? key}) : super(key: key);
+ 
+   @override
 -  State<_CountDownButton> createState() => _CountDownButtonState();
--}
--
++  State<_About> createState() => _AboutState();
+ }
+ 
 -class _CountDownButtonState extends State<_CountDownButton> {
 -  bool _isButtonDisabled = false;
 -
 -  late int _countdownSeconds = widget.second;
 -
 -  Timer? _timer;
--
--  @override
++class _AboutState extends _PageState<_About> {
++  String _version = '';
++  String _buildDate = '';
++  String _fingerprint = '';
++  String _id = '';
++  bool _checking = false;
+ 
+   @override
 -  void dispose() {
 -    _timer?.cancel();
 -    super.dispose();
--  }
--
++  void initState() {
++    super.initState();
++    _load();
+   }
+ 
 -  void _startCountdownTimer() {
 -    _timer = Timer.periodic(Duration(seconds: 1), (timer) {
 -      if (_countdownSeconds <= 0) {
@@ -6484,8 +6549,14 @@ index 724c470..15e315a 100644
 -        });
 -      }
 -    });
--  }
--
++  Future<void> _load() async {
++    _version = await bind.mainGetVersion();
++    _buildDate = await bind.mainGetBuildDate();
++    _fingerprint = await bind.mainGetFingerprint();
++    _id = await bind.mainGetMyId();
++    refresh();
+   }
+ 
 -  @override
 -  Widget build(BuildContext context) {
 -    return ElevatedButton(
@@ -6503,7 +6574,78 @@ index 724c470..15e315a 100644
 -        _isButtonDisabled ? '$_countdownSeconds s' : translate(widget.text),
 -      ),
 -    );
++  Future<void> _check() async {
++    setState(() => _checking = true);
++    bind.mainGetSoftwareUpdateUrl();
++    await Future.delayed(const Duration(seconds: 4));
++    _checking = false;
++    refresh();
++    if (stateGlobal.updateUrl.value.isEmpty) {
++      showToast('Không thấy bản mới hơn.');
++    }
+   }
+-}
+ 
+-// Tappable row that pushes the shortcut configuration page.
+-class _ShortcutsConfigureRow extends StatelessWidget {
+-  // ignore: unused_element
+-  const _ShortcutsConfigureRow({Key? key}) : super(key: key);
++  Widget _copyable(String label, String value) => NearRow(
++        label: label,
++        note: value,
++        trailing: NearIconButton(
++          icon: NearIcons.copy,
++          tooltip: 'Chép',
++          width: 32,
++          height: 32,
++          onTap: () {
++            Clipboard.setData(ClipboardData(text: value));
++            showToast(translate('Copied'));
++          },
++        ),
++      );
+ 
+   @override
+-  Widget build(BuildContext context) {
+-    return InkWell(
+-      onTap: () {
+-        Navigator.of(context).push(MaterialPageRoute(
+-          builder: (_) => const DesktopKeyboardShortcutsPage(),
+-        ));
+-      },
+-      child: Row(
+-        children: [
+-          Expanded(
+-            child: Text(translate('Configure shortcuts...')),
+-          ),
+-          Icon(Icons.arrow_forward_ios,
+-                  size: 16, color: disabledTextColor(context, true))
+-              .marginOnly(right: 4),
+-        ],
+-      ).marginOnly(
+-        left: _kCheckBoxLeftMargin,
+-        top: 6,
+-        bottom: 6,
+-      ),
+-    );
 -  }
++  Widget build(BuildContext context) => page([
++        Padding(
++          padding: const EdgeInsets.fromLTRB(4, 6, 4, 22),
++          child: Row(children: [
++            const NearLogo(size: 48),
++            const SizedBox(width: 16),
++            Expanded(
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Text('NearPC',
++                      style: Near.style(22, weight: FontWeight.w700)),
++                  Text('Phiên bản $_version',
++                      style: Near.style(13, color: Near.text2)),
++                ],
++              ),
++            ),
 +            if (mainGetLocalBoolOptionSync(kOptionEnableCheckUpdate) &&
 +                !isWeb) ...[
 +              const SizedBox(width: 16),
@@ -6530,35 +6672,8 @@ index 724c470..15e315a 100644
 +      ]);
  }
  
--// Tappable row that pushes the shortcut configuration page.
--class _ShortcutsConfigureRow extends StatelessWidget {
--  // ignore: unused_element
--  const _ShortcutsConfigureRow({Key? key}) : super(key: key);
-+//#endregion
+ //#endregion
  
--  @override
--  Widget build(BuildContext context) {
--    return InkWell(
--      onTap: () {
--        Navigator.of(context).push(MaterialPageRoute(
--          builder: (_) => const DesktopKeyboardShortcutsPage(),
--        ));
--      },
--      child: Row(
--        children: [
--          Expanded(
--            child: Text(translate('Configure shortcuts...')),
--          ),
--          Icon(Icons.arrow_forward_ios,
--                  size: 16, color: disabledTextColor(context, true))
--              .marginOnly(right: 4),
--        ],
--      ).marginOnly(
--        left: _kCheckBoxLeftMargin,
--        top: 6,
--        bottom: 6,
--      ),
--    );
 +bool shouldShowKeyboardModeSetting() {
 +  if (isWeb) return true;
 +  final supportedInputSources = bind.mainSupportedInputSource();
@@ -6573,11 +6688,9 @@ index 724c470..15e315a 100644
 +  } on FormatException catch (e) {
 +    debugPrint('Failed to decode supported input sources: $e');
 +    return false;
-   }
- }
- 
--//#endregion
--
++  }
++}
++
  //#region dialogs
  
  void changeSocks5Proxy() async {
@@ -12233,10 +12346,40 @@ index fb0d12a..b84dd9f 100644
    @override
    ThemeExtension<TabbarTheme> copyWith({
 diff --git a/flutter/lib/models/model.dart b/flutter/lib/models/model.dart
-index f20127f..a30db7c 100644
+index f20127f..758d4d4 100644
 --- a/flutter/lib/models/model.dart
 +++ b/flutter/lib/models/model.dart
-@@ -3909,6 +3909,20 @@ class QualityMonitorData {
+@@ -43,6 +43,7 @@ import '../utils/image.dart' as img;
+ import '../common/widgets/dialog.dart';
+ import 'input_model.dart';
+ import 'platform_model.dart';
++import 'package:flutter_hbb/desktop/widgets/near/near_meter.dart';
+ import 'package:flutter_hbb/utils/scale.dart';
+ 
+ import 'package:flutter_hbb/generated_bridge.dart'
+@@ -1991,13 +1992,19 @@ class ImageModel with ChangeNotifier {
+   decodeAndUpdate(int display, Uint8List rgba) async {
+     final pid = parent.target?.id;
+     final rect = parent.target?.ffiModel.pi.getDisplayRect(display);
++    final width = rect?.width.toInt() ?? 0;
++    final height = rect?.height.toInt() ?? 0;
++    // In the game mode the picture may be smaller than the display.
++    final (w, h) = nearPictureSize(rgba.length, width, height);
+     final image = await img.decodeImageFromPixels(
+       rgba,
+-      rect?.width.toInt() ?? 0,
+-      rect?.height.toInt() ?? 0,
++      w,
++      h,
+       isWeb | isWindows | isLinux
+           ? ui.PixelFormat.rgba8888
+           : ui.PixelFormat.bgra8888,
++      targetWidth: w == width ? null : width,
++      targetHeight: h == height ? null : height,
+     );
+     if (parent.target?.id != pid) {
+       image?.dispose();
+@@ -3909,6 +3916,24 @@ class QualityMonitorData {
    String? targetBitrate;
    String? codecFormat;
    String? chroma;
@@ -12245,19 +12388,31 @@ index f20127f..a30db7c 100644
 +  String? queueMs;
 +  String? decodeMs;
 +
-+  /// Everything measured here: the way to the other machine and back, the wait
-+  /// and the decoder. What the other machine and the screen add is not known.
++  /// What src/near_meter.rs and the other machine measure, by name.
++  final near = <String, int>{};
++
++  /// Everything measured: the encoder of the other machine, the way there and
++  /// back, the wait and the decoder. What the two screens add is not known.
 +  int? get lagMs {
 +    final network = int.tryParse(delay ?? '');
 +    if (network == null) return null;
 +    return network +
 +        (int.tryParse(queueMs ?? '') ?? 0) +
-+        (int.tryParse(decodeMs ?? '') ?? 0);
++        (int.tryParse(decodeMs ?? '') ?? 0) +
++        (near['encode'] ?? 0) ~/ 10;
 +  }
  }
  
  class QualityMonitorModel with ChangeNotifier {
-@@ -3983,6 +3997,12 @@ class QualityMonitorModel with ChangeNotifier {
+@@ -3917,6 +3942,7 @@ class QualityMonitorModel with ChangeNotifier {
+   QualityMonitorModel(this.parent);
+   var _show = false;
+   final _data = QualityMonitorData();
++  final log = NearLog();
+ 
+   bool get show => _show;
+   QualityMonitorData get data => _data;
+@@ -3983,6 +4009,25 @@ class QualityMonitorModel with ChangeNotifier {
        if (evt.containsKey('chroma') && (evt['chroma'] as String).isNotEmpty) {
          _data.chroma = evt['chroma'];
        }
@@ -12266,6 +12421,19 @@ index f20127f..a30db7c 100644
 +      }
 +      if ((evt['decode_ms'] ?? '').isNotEmpty) {
 +        _data.decodeMs = evt['decode_ms'];
++      }
++      final near = jsonDecode(evt['near'] ?? '{}') as Map<String, dynamic>;
++      _data.near.addAll(near.cast<String, int>());
++      if (near.containsKey('decode')) {
++        final speed = (evt['speed'] as String).replaceAll('kB/s', '');
++        log.add(NearSample.of(DateTime.now(), _data.near,
++            fps: (_data.fps ?? '')
++                .split(' ')
++                .map((v) => int.tryParse(v) ?? 0)
++                .reduce((a, b) => a > b ? a : b),
++            network: double.tryParse(_data.delay ?? '') ?? 0,
++            queue: double.tryParse(_data.queueMs ?? '') ?? 0,
++            mbps: (double.tryParse(speed) ?? 0) * 8 / 1024));
 +      }
        notifyListeners();
      } catch (e) {
@@ -12429,6 +12597,43 @@ index 4ac6b99..44c028c 100644
  
    // Fit the window to the monitor's work area.
    Win32Desktop::FitToWorkArea(origin, size);
+diff --git a/libs/base/protos/message.proto b/libs/base/protos/message.proto
+index d937b2a..ce8cb46 100644
+--- a/libs/base/protos/message.proto
++++ b/libs/base/protos/message.proto
+@@ -33,6 +33,8 @@ message VideoFrame {
+     EncodedVideoFrames av1s = 13;
+   }
+   int32 display = 14;
++  // NearPC: the size of the picture in percent of the display, 0 is the full size.
++  uint32 near_scale = 100;
+ }
+ 
+ message DisplayInfo {
+@@ -704,6 +706,10 @@ message OptionMessage {
+   BoolOption disable_camera = 17;
+   BoolOption terminal_persistent = 18;
+   BoolOption show_my_cursor = 19;
++  // NearPC: prefer a high frame rate and a short delay over a sharp picture, and the largest
++  // picture, in percent of the display, that the viewer can decode fast enough.
++  BoolOption near_game = 100;
++  uint32 near_scale = 101;
+ }
+ 
+ message TestDelay {
+@@ -711,6 +717,12 @@ message TestDelay {
+   bool from_client = 2;
+   uint32 last_delay = 3;
+   uint32 target_bitrate = 4;
++  // NearPC: how the last second went at the controlled side. Times are per frame, in
++  // tenths of a millisecond.
++  uint32 near_sent_fps = 100;
++  uint32 near_asked_fps = 101;
++  uint32 near_encode = 102;
++  uint32 near_deliver = 103;
+ }
+ 
+ message PublicKey {
 diff --git a/libs/portable/Cargo.toml b/libs/portable/Cargo.toml
 index 0127e0d..51ab5a9 100644
 --- a/libs/portable/Cargo.toml
@@ -12458,11 +12663,154 @@ index 0c0f00e..0826efc 100644
  
  [target.'cfg(target_os = "macos")'.dependencies]
  block = "0.1"
+diff --git a/libs/scrap/src/bindings/yuv_ffi.h b/libs/scrap/src/bindings/yuv_ffi.h
+index 1ea24ef..53c7b62 100644
+--- a/libs/scrap/src/bindings/yuv_ffi.h
++++ b/libs/scrap/src/bindings/yuv_ffi.h
+@@ -3,4 +3,5 @@
+ #include <libyuv/convert_from.h>
+ #include <libyuv/convert_from_argb.h>
+ #include <libyuv/rotate.h>
+-#include <libyuv/rotate_argb.h>
+\ No newline at end of file
++#include <libyuv/rotate_argb.h>
++#include <libyuv/scale_argb.h>
+\ No newline at end of file
+diff --git a/libs/scrap/src/common/convert.rs b/libs/scrap/src/common/convert.rs
+index 40c17e5..ecaec4a 100644
+--- a/libs/scrap/src/common/convert.rs
++++ b/libs/scrap/src/common/convert.rs
+@@ -6,16 +6,80 @@
+ 
+ include!(concat!(env!("OUT_DIR"), "/yuv_ffi.rs"));
+ 
+-#[cfg(not(target_os = "ios"))]
+-use crate::PixelBuffer;
+ use crate::{generate_call_macro, EncodeYuvFormat, TraitPixelBuffer};
+ use hbb_common::{bail, log, ResultType};
+ 
+ generate_call_macro!(call_yuv, false);
+ 
++/// A captured picture made smaller.
++pub struct ScaledBuffer<'a> {
++    data: &'a [u8],
++    pixfmt: crate::Pixfmt,
++    width: usize,
++    height: usize,
++}
++
++impl TraitPixelBuffer for ScaledBuffer<'_> {
++    fn data(&self) -> &[u8] {
++        self.data
++    }
++
++    fn width(&self) -> usize {
++        self.width
++    }
++
++    fn height(&self) -> usize {
++        self.height
++    }
++
++    fn stride(&self) -> Vec<usize> {
++        vec![self.width * 4]
++    }
++
++    fn pixfmt(&self) -> crate::Pixfmt {
++        self.pixfmt
++    }
++}
++
++pub fn scale_down<'a>(
++    captured: &impl TraitPixelBuffer,
++    width: usize,
++    height: usize,
++    buffer: &'a mut Vec<u8>,
++) -> ResultType<ScaledBuffer<'a>> {
++    let pixfmt = captured.pixfmt();
++    let stride = captured.stride().first().copied().unwrap_or_default();
++    if pixfmt.bytes_per_pixel() != 4
++        || stride < captured.width() * 4
++        || captured.data().len() < stride * captured.height()
++        || width == 0
++        || height == 0
++    {
++        bail!("cannot scale {pixfmt:?} with stride {stride}");
++    }
++    buffer.resize(width * height * 4, 0);
++    call_yuv!(ARGBScale(
++        captured.data().as_ptr(),
++        stride as _,
++        captured.width() as _,
++        captured.height() as _,
++        buffer.as_mut_ptr(),
++        (width * 4) as _,
++        width as _,
++        height as _,
++        FilterMode::kFilterBox,
++    ));
++    Ok(ScaledBuffer {
++        data: buffer,
++        pixfmt,
++        width,
++        height,
++    })
++}
++
+ #[cfg(not(target_os = "ios"))]
+ pub fn convert_to_yuv(
+-    captured: &PixelBuffer,
++    captured: &impl TraitPixelBuffer,
+     dst_fmt: EncodeYuvFormat,
+     dst: &mut Vec<u8>,
+     mid_data: &mut Vec<u8>,
+@@ -199,7 +263,7 @@ pub fn convert_to_yuv(
+ }
+ 
+ #[cfg(not(target_os = "ios"))]
+-pub fn convert(captured: &PixelBuffer, pixfmt: crate::Pixfmt, dst: &mut Vec<u8>) -> ResultType<()> {
++pub fn convert(captured: &crate::PixelBuffer, pixfmt: crate::Pixfmt, dst: &mut Vec<u8>) -> ResultType<()> {
+     if captured.pixfmt() == pixfmt {
+         dst.extend_from_slice(captured.data());
+         return Ok(());
+@@ -234,3 +298,32 @@ pub fn convert(captured: &PixelBuffer, pixfmt: crate::Pixfmt, dst: &mut Vec<u8>)
+     }
+     Ok(())
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_smaller_picture_keeps_what_is_in_it() {
++        // Blue on the left, red on the right.
++        let (w, h) = (64, 32);
++        let data: Vec<u8> = (0..w * h)
++            .flat_map(|i| if i % w < w / 2 { [255, 0, 0, 255] } else { [0, 0, 255, 255] })
++            .collect();
++        let full = |width| ScaledBuffer {
++            data: &data,
++            pixfmt: crate::Pixfmt::BGRA,
++            width,
++            height: h,
++        };
++        let mut buffer = vec![];
++        let half = scale_down(&full(w), w / 2, h / 2, &mut buffer).unwrap();
++        assert_eq!((half.width(), half.height()), (w / 2, h / 2));
++        assert_eq!(half.data().len(), w * h);
++        let row = &half.data()[half.stride()[0] * 7..][..w * 2];
++        assert_eq!(row[..4], [255, 0, 0, 255]);
++        assert_eq!(row[w * 2 - 4..], [0, 0, 255, 255]);
++        // A picture that claims more than there is.
++        assert!(scale_down(&full(w * 2), w / 2, h / 2, &mut buffer).is_err());
++    }
++}
 diff --git a/libs/scrap/src/common/dxgi.rs b/libs/scrap/src/common/dxgi.rs
-index eabfc06..023250a 100644
+index eabfc06..64eedc1 100644
 --- a/libs/scrap/src/common/dxgi.rs
 +++ b/libs/scrap/src/common/dxgi.rs
-@@ -65,6 +65,11 @@ impl TraitCapturer for Capturer {
+@@ -65,6 +65,16 @@ impl TraitCapturer for Capturer {
          self.inner.set_gdi()
      }
  
@@ -12471,14 +12819,19 @@ index eabfc06..023250a 100644
 +        self.inner.release_frame().ok();
 +    }
 +
++    #[cfg(feature = "vram")]
++    fn set_picture_size(&mut self, size: Option<(usize, usize)>) -> bool {
++        self.inner.set_picture_size(size)
++    }
++
      #[cfg(feature = "vram")]
      fn device(&self) -> AdapterDevice {
          self.inner.device()
 diff --git a/libs/scrap/src/common/mod.rs b/libs/scrap/src/common/mod.rs
-index 1670020..0dc665d 100644
+index 1670020..1a5a621 100644
 --- a/libs/scrap/src/common/mod.rs
 +++ b/libs/scrap/src/common/mod.rs
-@@ -139,6 +139,11 @@ pub trait TraitCapturer {
+@@ -139,6 +139,18 @@ pub trait TraitCapturer {
      #[cfg(windows)]
      fn set_gdi(&mut self) -> bool;
  
@@ -12487,22 +12840,97 @@ index 1670020..0dc665d 100644
 +    #[cfg(windows)]
 +    fn release_frame(&mut self) {}
 +
++    /// Makes the textures smaller than the display, until it is called with `None`. False when
++    /// that is not possible here.
++    #[cfg(windows)]
++    fn set_picture_size(&mut self, _size: Option<(usize, usize)>) -> bool {
++        false
++    }
++
      #[cfg(feature = "vram")]
      fn device(&self) -> AdapterDevice;
  
+@@ -195,10 +207,16 @@ impl Frame<'_> {
+         yuvfmt: EncodeYuvFormat,
+         yuv: &'a mut Vec<u8>,
+         mid_data: &mut Vec<u8>,
++        scaled_data: &mut Vec<u8>,
+     ) -> ResultType<EncodeInput<'a>> {
+         match self {
+             Frame::PixelBuffer(pixelbuffer) => {
+-                convert_to_yuv(&pixelbuffer, yuvfmt, yuv, mid_data)?;
++                if yuvfmt.w < pixelbuffer.width() && yuvfmt.h < pixelbuffer.height() {
++                    let smaller = scale_down(pixelbuffer, yuvfmt.w, yuvfmt.h, scaled_data)?;
++                    convert_to_yuv(&smaller, yuvfmt, yuv, mid_data)?;
++                } else {
++                    convert_to_yuv(pixelbuffer, yuvfmt, yuv, mid_data)?;
++                }
+                 Ok(EncodeInput::YUV(yuv))
+             }
+             Frame::Texture(texture) => Ok(EncodeInput::Texture(*texture)),
+diff --git a/libs/scrap/src/dxgi/hdr.rs b/libs/scrap/src/dxgi/hdr.rs
+index 0e23ef5..15cabc9 100644
+--- a/libs/scrap/src/dxgi/hdr.rs
++++ b/libs/scrap/src/dxgi/hdr.rs
+@@ -72,7 +72,7 @@ pub fn is_permanent(err: &io::Error) -> bool {
+     err.kind() == io::ErrorKind::Unsupported
+ }
+ 
+-const VS_SRC: &str = "\
++pub(super) const VS_SRC: &str = "\
+ float4 main(uint id : SV_VertexID) : SV_Position {
+     float2 uv = float2((id << 1) & 2, id & 2);
+     return float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+@@ -458,7 +458,7 @@ fn other(msg: impl Into<String>) -> io::Error {
+     io::Error::new(io::ErrorKind::Other, msg.into())
+ }
+ 
+-fn check(hr: HRESULT, what: &str) -> io::Result<()> {
++pub(super) fn check(hr: HRESULT, what: &str) -> io::Result<()> {
+     if hr == S_OK {
+         Ok(())
+     } else {
+@@ -468,7 +468,7 @@ fn check(hr: HRESULT, what: &str) -> io::Result<()> {
+ 
+ // D3DCompile(pSrcData, SrcDataSize, pSourceName, pDefines, pInclude,
+ //            pEntrypoint, pTarget, Flags1, Flags2, ppCode, ppErrorMsgs)
+-type D3DCompileFn = unsafe extern "system" fn(
++pub(super) type D3DCompileFn = unsafe extern "system" fn(
+     LPCVOID,
+     SIZE_T,
+     LPCSTR,
+@@ -486,7 +486,7 @@ static D3D_COMPILE: OnceLock<Result<D3DCompileFn, String>> = OnceLock::new();
+ 
+ // Loaded once per process and kept: the compiler DLL is only needed on HDR
+ // desktops, and an import-time link would make every install depend on it.
+-fn load_d3d_compile() -> io::Result<D3DCompileFn> {
++pub(super) fn load_d3d_compile() -> io::Result<D3DCompileFn> {
+     D3D_COMPILE
+         .get_or_init(|| unsafe { find_d3d_compile() })
+         .clone()
+@@ -506,7 +506,7 @@ unsafe fn find_d3d_compile() -> Result<D3DCompileFn, String> {
+     Ok(mem::transmute::<_, D3DCompileFn>(f))
+ }
+ 
+-unsafe fn compile_shader(
++pub(super) unsafe fn compile_shader(
+     compile: D3DCompileFn,
+     src: &str,
+     target: &[u8],
 diff --git a/libs/scrap/src/dxgi/mod.rs b/libs/scrap/src/dxgi/mod.rs
-index b9afb41..0831171 100644
+index b9afb41..15474ae 100644
 --- a/libs/scrap/src/dxgi/mod.rs
 +++ b/libs/scrap/src/dxgi/mod.rs
-@@ -3,6 +3,7 @@ pub mod gdi;
+@@ -3,6 +3,8 @@ pub mod gdi;
  pub use gdi::CapturerGDI;
  pub mod hdr;
  pub mod mag;
 +mod priority;
++pub mod scale;
  
  use winapi::{
      shared::{
-@@ -58,6 +59,7 @@ pub struct Capturer {
+@@ -58,6 +60,7 @@ pub struct Capturer {
      fastlane: bool,
      surface: ComPtr<IDXGISurface>,
      texture: ComPtr<ID3D11Texture2D>,
@@ -12510,7 +12938,15 @@ index b9afb41..0831171 100644
      width: usize,
      height: usize,
      rotated: Vec<u8>,
-@@ -100,6 +102,7 @@ impl Capturer {
+@@ -69,6 +72,7 @@ pub struct Capturer {
+     rotate: Rotate,
+     frame_state: FrameState,
+     hdr: Option<hdr::HdrToSdr>,
++    scaler: Option<scale::Scaler>,
+ }
+ 
+ impl Capturer {
+@@ -100,6 +104,7 @@ impl Capturer {
                  )
              });
              if res.is_ok() {
@@ -12518,7 +12954,7 @@ index b9afb41..0831171 100644
                  wrap_hresult(unsafe { (*display.adapter.0).GetDesc1(&mut adapter_desc1) })
              } else {
                  res
-@@ -176,6 +179,7 @@ impl Capturer {
+@@ -176,6 +181,7 @@ impl Capturer {
                  && desc.ModeDesc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT,
              surface: ComPtr(ptr::null_mut()),
              texture: ComPtr(ptr::null_mut()),
@@ -12526,7 +12962,42 @@ index b9afb41..0831171 100644
              width: display.width() as usize,
              height: display.height() as usize,
              display,
-@@ -455,21 +459,40 @@ impl Capturer {
+@@ -188,6 +194,7 @@ impl Capturer {
+             rotate,
+             frame_state: FrameState::Idle,
+             hdr: None,
++            scaler: None,
+         })
+     }
+ 
+@@ -437,6 +444,26 @@ impl Capturer {
+         self.output_texture = texture;
+     }
+ 
++    /// Makes the textures of the next frames smaller than the display, see `Scaler`.
++    #[cfg(feature = "vram")]
++    pub fn set_picture_size(&mut self, size: Option<(usize, usize)>) -> bool {
++        self.scaler = None;
++        let Some((width, height)) = size else {
++            return true;
++        };
++        if scale::UNAVAILABLE.load(std::sync::atomic::Ordering::Relaxed)
++            || !matches!(
++                self.display.rotation(),
++                DXGI_MODE_ROTATION_IDENTITY | DXGI_MODE_ROTATION_UNSPECIFIED
++            )
++        {
++            return false;
++        }
++        self.scaler =
++            scale::Scaler::new(self.device.0, self.context.0, width as _, height as _).ok();
++        self.scaler.is_some()
++    }
++
+     /// Probe duplication access without copying or mapping desktop pixels.
+     pub fn probe_frame(&mut self) -> io::Result<()> {
+         const NO_WAIT: UINT = 0;
+@@ -455,21 +482,40 @@ impl Capturer {
          Ok(())
      }
  
@@ -12578,7 +13049,7 @@ index b9afb41..0831171 100644
  
          #[allow(invalid_value)]
          let mut rect = mem::MaybeUninit::uninit().assume_init();
-@@ -605,23 +628,40 @@ impl Capturer {
+@@ -605,23 +651,40 @@ impl Capturer {
          }
      }
  
@@ -12630,7 +13101,7 @@ index b9afb41..0831171 100644
  
              let mut texture: *mut ID3D11Texture2D = ptr::null_mut();
              (*frame.0).QueryInterface(
-@@ -637,6 +677,9 @@ impl Capturer {
+@@ -637,6 +700,9 @@ impl Capturer {
                  let converted = self.tonemap(self.texture.0, &frame_desc)?;
                  (*converted).AddRef();
                  self.texture = ComPtr(converted);
@@ -12640,7 +13111,18 @@ index b9afb41..0831171 100644
              }
  
              let mut final_texture = self.texture.0 as *mut c_void;
-@@ -721,7 +764,7 @@ impl Capturer {
+@@ -717,11 +783,18 @@ impl Capturer {
+                     }
+                 }
+             }
++            if let Some(scaler) = self.scaler.as_mut() {
++                // Restarts capture, which begins without a scaler.
++                let scaled = scaler
++                    .convert(final_texture as *mut _)
++                    .map_err(|err| io::Error::new(io::ErrorKind::ConnectionReset, err));
++                final_texture = scaled? as *mut c_void;
++            }
+             Ok((final_texture, rotation))
          }
      }
  
@@ -12650,7 +13132,7 @@ index b9afb41..0831171 100644
              return Ok(());
          }
 diff --git a/src/client.rs b/src/client.rs
-index 833cc57..72e44f2 100644
+index 833cc57..4826ee3 100644
 --- a/src/client.rs
 +++ b/src/client.rs
 @@ -112,6 +112,8 @@ pub const SEC30: Duration = Duration::from_secs(30);
@@ -12662,7 +13144,166 @@ index 833cc57..72e44f2 100644
  const MAX_DECODE_FAIL_COUNTER: usize = 3;
  
  pub const LOGIN_MSG_PASSWORD_EMPTY: &str = "Empty Password";
-@@ -3408,15 +3410,19 @@ impl LoginConfigHandler {
+@@ -390,7 +392,7 @@ impl Client {
+         debug_assert!(peer == interface.get_id());
+         interface.update_direct(None);
+         interface.update_received(false);
+-        match Self::_start(peer, key, token, conn_type, interface.clone()).await {
++        match Self::start_or_dial(peer, key, token, conn_type, interface.clone()).await {
+             Err(err) => {
+                 let err_str = err.to_string();
+                 if err_str.starts_with("Failed") {
+@@ -415,6 +417,102 @@ impl Client {
+         }
+     }
+ 
++    /// `_start`, with the addresses that are known from earlier connections as the way around an
++    /// ID server that does not answer.
++    async fn start_or_dial(
++        peer: &str,
++        key: &str,
++        token: &str,
++        conn_type: ConnType,
++        interface: impl Interface,
++    ) -> ResultType<(
++        (
++            Stream,
++            bool,
++            Option<Vec<u8>>,
++            Option<KcpStream>,
++            &'static str,
++        ),
++        (i32, String),
++        bool,
++    )> {
++        let other_server = interface.get_lch().read().unwrap().other_server.is_some();
++        let known = if other_server
++            || interface.is_force_relay()
++            || crate::common::is_direct_ip_access(peer)
++        {
++            None
++        } else {
++            crate::near_direct::Known::of(peer)
++        };
++        let introduced = Self::_start(peer, key, token, conn_type, interface);
++        let Some(known) = known else {
++            return introduced.await;
++        };
++        tokio::pin!(introduced);
++        let direct = async {
++            let (stream, pk) = Self::dial_known(peer, key, known).await?;
++            Ok::<_, hbb_common::anyhow::Error>((
++                (stream, true, pk, None, "TCP"),
++                (0, String::new()),
++                false,
++            ))
++        };
++        tokio::pin!(direct);
++        // What the user reads in the end is what is wrong with the server.
++        tokio::select! {
++            done = &mut introduced => match done {
++                Ok(done) => return Ok(done),
++                Err(err) => {
++                    log::info!("Try the known addresses of the peer after: {err}");
++                    return direct.await.map_err(|direct_err| {
++                        log::info!("No known address of the peer answers: {direct_err}");
++                        err
++                    });
++                }
++            },
++            _ = tokio::time::sleep(crate::near_direct::HEAD_START) => {}
++        }
++        log::info!("Try the known addresses of the peer next to the slow ID server");
++        tokio::select! {
++            done = &mut introduced => match done {
++                Ok(done) => Ok(done),
++                Err(err) => direct.await.map_err(|_| err),
++            },
++            done = &mut direct => match done {
++                Ok(done) => Ok(done),
++                Err(err) => {
++                    log::info!("No known address of the peer answers: {err}");
++                    introduced.await
++                }
++            },
++        }
++    }
++
++    /// Connects to the first known address where the peer proves to be who it was when the ID
++    /// server introduced it. Without that proof there is no connection.
++    pub(crate) async fn dial_known(
++        peer: &str,
++        key: &str,
++        known: crate::near_direct::Known,
++    ) -> ResultType<(Stream, Option<Vec<u8>>)> {
++        let identity = &known.identity;
++        let attempts = known.addresses.iter().map(|address| {
++            async move {
++                let mut stream = crate::near_direct::dial(address).await?;
++                let pk =
++                    Self::secure_connection(peer, identity.clone(), key, &mut stream).await?;
++                if !stream.is_secured() {
++                    bail!("{address} is not the peer");
++                }
++                log::info!("Reached the peer at a known address");
++                Ok((stream, pk))
++            }
++            .boxed()
++        });
++        select_ok(attempts).await.map(|done| done.0)
++    }
++
+     /// Start a new connection.
+     async fn _start(
+         peer: &str,
+@@ -1678,6 +1776,7 @@ impl Client {
+             if let Some(rs_pk) = rs_pk {
+                 if let Ok((id, pk)) = decode_id_pk(&signed_id_pk, &rs_pk) {
+                     if id == peer_id {
++                        crate::near_direct::verified(peer_id, &signed_id_pk);
+                         sign_pk = Some(sign::PublicKey(pk));
+                         option_pk = Some(pk.to_vec());
+                     }
+@@ -2649,6 +2748,10 @@ mod audio_format_tests {
+     }
+ }
+ 
++/// The peer option that holds the picture mode of NearPC, and the mode for games.
++pub const MODE_OPTION: &str = "nearpc-mode";
++pub const GAME_MODE: &str = "game";
++
+ /// Video handler for the [`Client`].
+ pub struct VideoHandler {
+     decoder: Decoder,
+@@ -2659,6 +2762,7 @@ pub struct VideoHandler {
+     _display: usize, // useful for debug
+     fail_counter: usize,
+     first_frame: bool,
++    near_scale: u32,
+ }
+ 
+ impl VideoHandler {
+@@ -2691,6 +2795,7 @@ impl VideoHandler {
+             _display,
+             fail_counter: 0,
+             first_frame: true,
++            near_scale: 0,
+         }
+     }
+ 
+@@ -2705,7 +2810,11 @@ impl VideoHandler {
+         let format = CodecFormat::from(&vf);
+         if format != self.decoder.format() {
+             self.reset(Some(format));
++        } else if vf.near_scale != self.near_scale && !self.first_frame {
++            // A picture of another size comes from a new encoder.
++            self.reset(None);
+         }
++        self.near_scale = vf.near_scale;
+         match &vf.union {
+             Some(frame) => {
+                 let res = self.decoder.handle_video_frame(
+@@ -3408,14 +3517,21 @@ impl LoginConfigHandler {
                  quality
              };
              msg.custom_image_quality = quality << 8;
@@ -12674,7 +13315,6 @@ index 833cc57..72e44f2 100644
 -                }
 -                msg.custom_fps = custom_fps;
 -                *self.custom_fps.lock().unwrap() = Some(custom_fps as _);
--            }
 +        }
 +        // The frame rate applies to every quality preset, not only to "custom".
 +        #[cfg(feature = "flutter")]
@@ -12688,61 +13328,102 @@ index 833cc57..72e44f2 100644
 +                .unwrap_or(DEFAULT_CUSTOM_FPS);
 +            msg.custom_fps = custom_fps as _;
 +            *self.custom_fps.lock().unwrap() = Some(custom_fps);
++            if self.get_option(MODE_OPTION) == GAME_MODE {
++                msg.near_game = BoolOption::Yes.into();
+             }
          }
          let view_only = self.get_toggle_option("view-only");
-         if view_only {
+@@ -4071,6 +4187,7 @@ pub fn start_video_thread<F, T>(
+                             let format_changed = handler.decoder.format() != format;
+                             match handler.handle_frame(vf, &mut pixelbuffer, &mut tmp_chroma) {
+                                 Ok(true) => {
++                                    let decoded = start.elapsed();
+                                     video_callback(
+                                         display,
+                                         &mut handler.rgb,
+@@ -4078,6 +4195,12 @@ pub fn start_video_thread<F, T>(
+                                         pixelbuffer,
+                                     );
+ 
++                                    crate::near_meter::shown(
++                                        decoded,
++                                        start.elapsed().saturating_sub(decoded),
++                                        !pixelbuffer,
++                                    );
++
+                                     // chroma
+                                     if tmp_chroma.is_some() && last_chroma != tmp_chroma {
+                                         last_chroma = tmp_chroma;
 diff --git a/src/client/helper.rs b/src/client/helper.rs
-index c4649a9..099c592 100644
+index c4649a9..68ea706 100644
 --- a/src/client/helper.rs
 +++ b/src/client/helper.rs
-@@ -11,6 +11,9 @@ pub struct QualityStatus {
+@@ -11,6 +11,11 @@ pub struct QualityStatus {
      pub target_bitrate: Option<i32>,
      pub codec_format: Option<CodecFormat>,
      pub chroma: Option<String>,
 +    /// How long a frame waits for the decoder, and how long the decoder takes, in ms.
 +    pub queue_ms: Option<u32>,
 +    pub decode_ms: Option<u32>,
++    /// What NearPC measures on both sides, by name, see `near_meter`.
++    pub near: Vec<(&'static str, u32)>,
  }
  
  #[inline]
 diff --git a/src/client/io_loop.rs b/src/client/io_loop.rs
-index f0f5d1a..2338803 100644
+index f0f5d1a..1b91cca 100644
 --- a/src/client/io_loop.rs
 +++ b/src/client/io_loop.rs
-@@ -102,6 +102,7 @@ pub struct Remote<T: InvokeUiSession> {
+@@ -102,6 +102,9 @@ pub struct Remote<T: InvokeUiSession> {
      peer_info: ParsedPeerInfo,
      video_threads: HashMap<usize, VideoThread>,
      last_auto_fps: Option<usize>,
 +    fps_limiter: FpsLimiter,
++    game_picture: GamePicture,
++    picture_percent: u32,
      chroma: Arc<RwLock<Option<Chroma>>>,
      last_record_state: bool,
      sent_close_reason: bool,
-@@ -157,6 +158,7 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -116,6 +119,7 @@ struct ParsedPeerInfo {
+     idd_impl: String,
+     support_view_camera: bool,
+     support_terminal: bool,
++    near_scale: bool,
+ }
+ 
+ impl ParsedPeerInfo {
+@@ -157,6 +161,9 @@ impl<T: InvokeUiSession> Remote<T> {
              peer_info: Default::default(),
              video_threads: Default::default(),
              last_auto_fps: None,
 +            fps_limiter: Default::default(),
++            game_picture: Default::default(),
++            picture_percent: 100,
              chroma: Default::default(),
              last_record_state: false,
              sent_close_reason: false,
-@@ -410,6 +412,7 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -410,6 +417,10 @@ impl<T: InvokeUiSession> Remote<T> {
                              self.video_threads.iter().for_each(|(_, v)| {
                                  *v.frame_count.write().unwrap() = 0;
                              });
 +                            let (queue_ms, decode_ms) = self.decode_lag().unzip();
++                            let mut near = crate::near_meter::take();
++                            near.push(("picture", self.picture_percent));
++                            near.push(("limit_fps", self.fps_limiter.fps as _));
                              self.fps_control(direct, fps.clone(), &mut peer).await;
                              let chroma = self.chroma.read().unwrap().clone();
                              let chroma = match chroma {
-@@ -428,6 +431,8 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -428,6 +439,9 @@ impl<T: InvokeUiSession> Remote<T> {
                                  fps,
                                  chroma,
                                  codec_format,
 +                                queue_ms,
 +                                decode_ms,
++                                near,
                                  ..Default::default()
                              });
                          }
-@@ -1602,6 +1607,19 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -1602,6 +1616,19 @@ impl<T: InvokeUiSession> Remote<T> {
          }
      }
  
@@ -12762,7 +13443,7 @@ index f0f5d1a..2338803 100644
      // Currently, this function only considers decoding speed and queue length, not network delay.
      // The controlled end can consider auto fps as the maximum decoding fps.
      #[inline]
-@@ -1619,11 +1637,17 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -1619,11 +1646,17 @@ impl<T: InvokeUiSession> Remote<T> {
                  v.fps_control.inactive_counter = 0;
              }
          });
@@ -12783,7 +13464,7 @@ index f0f5d1a..2338803 100644
          }
          let inactive_threshold = 15;
          let max_queue_len = self
-@@ -1642,65 +1666,42 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -1642,65 +1675,61 @@ impl<T: InvokeUiSession> Remote<T> {
          let Some(min_decode_fps) = min_decode_fps else {
              return;
          };
@@ -12845,7 +13526,6 @@ index f0f5d1a..2338803 100644
 -                allow_err!(peer.send(&msg).await);
 -                log::info!("Set fps to {}", auto_fps);
 -                self.last_auto_fps = Some(auto_fps);
--            }
 +        let displays: Vec<usize> = self
 +            .video_threads
 +            .iter()
@@ -12859,7 +13539,7 @@ index f0f5d1a..2338803 100644
 +            .map(|v| (*v).max(0) as usize)
 +            .max()
 +            .unwrap_or_default();
-+        let auto_fps = self.fps_limiter.next(FpsSample {
++        let mut auto_fps = self.fps_limiter.next(FpsSample {
 +            cap: custom_fps,
 +            decode_fps: min_decode_fps,
 +            real_fps,
@@ -12868,6 +13548,25 @@ index f0f5d1a..2338803 100644
 +            direct,
 +            restarted: self.last_auto_fps.is_none(),
 +        });
++        let game = self.peer_info.near_scale
++            && self.handler.lc.read().unwrap().get_option(client::MODE_OPTION) == client::GAME_MODE;
++        if let Some((percent, smaller)) = self
++            .game_picture
++            .next(game, &self.fps_limiter, custom_fps, real_fps)
++        {
++            if smaller {
++                auto_fps = self.fps_limiter.go_on_smaller(custom_fps);
+             }
++            let mut misc = Misc::new();
++            misc.set_option(OptionMessage {
++                near_scale: percent,
++                ..Default::default()
++            });
++            let mut msg = Message::new();
++            msg.set_misc(misc);
++            allow_err!(peer.send(&msg).await);
++            log::info!("Ask for a picture of {percent}%, decoder {min_decode_fps} fps");
++        }
 +        if Some(auto_fps) != self.last_auto_fps {
 +            let mut misc = Misc::new();
 +            misc.set_option(OptionMessage {
@@ -12885,7 +13584,17 @@ index f0f5d1a..2338803 100644
          }
          // send refresh
          for (display, thread) in self.video_threads.iter_mut() {
-@@ -1786,6 +1787,9 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -1770,7 +1799,9 @@ impl<T: InvokeUiSession> Remote<T> {
+                         self.send_toggle_virtual_display_msg(peer).await;
+                         self.send_toggle_privacy_mode_msg(peer).await;
+                     }
++                    crate::near_meter::arrived(std::time::Instant::now());
+                     self.video_format = CodecFormat::from(&vf);
++                    self.picture_percent = if vf.near_scale == 0 { 100 } else { vf.near_scale };
+ 
+                     let display = vf.display as usize;
+                     if !self.video_threads.contains_key(&display) {
+@@ -1786,6 +1817,9 @@ impl<T: InvokeUiSession> Remote<T> {
                              .ok();
                      } else {
                          let video_queue = thread.video_queue.read().unwrap();
@@ -12895,7 +13604,23 @@ index f0f5d1a..2338803 100644
                          if video_queue.force_push(vf).is_some() {
                              drop(video_queue);
                              self.handler.refresh_video(display as _);
-@@ -3277,8 +3281,107 @@ impl RemoveJob {
+@@ -2701,6 +2735,15 @@ impl<T: InvokeUiSession> Remote<T> {
+                 .flatten()
+                 .unwrap_or_default()
+                 .to_string();
++            let id = self.handler.get_id();
++            for (k, v) in crate::near_direct::to_remember(&id, platform_additions.get("near_direct"))
++            {
++                self.handler.lc.write().unwrap().set_option(k, v);
++            }
++            self.peer_info.near_scale = platform_additions
++                .get("near_scale")
++                .and_then(|v| v.as_bool())
++                .unwrap_or(false);
+             self.peer_info.support_view_camera = platform_additions
+                 .get("support_view_camera")
+                 .map(|v| v.as_bool())
+@@ -3277,8 +3320,175 @@ impl RemoveJob {
  struct FpsControl {
      refresh_times: usize,
      last_refresh_instant: Option<Instant>,
@@ -12929,6 +13654,8 @@ index f0f5d1a..2338803 100644
 +    failures: u8,   // backlogs in a row, each doubles the wait
 +    steady: u8,     // seconds without a backlog
 +    settled: usize, // the rate before the last climb, 0 if the last second was no climb
++    overloaded: bool, // the last second had a backlog
++    fine: usize,      // the last rate without one
 +}
 +
 +impl FpsLimiter {
@@ -12949,6 +13676,7 @@ index f0f5d1a..2338803 100644
 +            return self.fps;
 +        }
 +        self.fps = self.fps.min(s.cap);
++        self.overloaded = false;
 +        // Frames arrive in bunches, so a few of them waiting is not a backlog: allow 50 ms. A
 +        // network that stalls for a moment delivers a bigger bunch, but then some frame of that
 +        // second still found nothing ahead of it. That is no reason to slow the decoder down.
@@ -12963,6 +13691,7 @@ index f0f5d1a..2338803 100644
 +            return self.fps;
 +        }
 +        if bunch {
++            self.overloaded = true;
 +            self.steady = 0;
 +            self.failures = (self.failures + 1).min(5);
 +            self.hold = 2 << self.failures; // 4 to 64 seconds
@@ -12980,6 +13709,7 @@ index f0f5d1a..2338803 100644
 +            self.fps = self.fps.max(Self::MIN.min(s.cap));
 +            return self.fps;
 +        }
++        self.fine = self.fps;
 +        self.steady = self.steady.saturating_add(1);
 +        if self.steady >= 60 {
 +            self.failures = 0;
@@ -13001,16 +13731,79 @@ index f0f5d1a..2338803 100644
 +        }
 +        self.fps
 +    }
++
++    /// The picture gets smaller from now on, by a third or more of its pixels, so what this rate
++    /// led to does not count any more.
++    fn go_on_smaller(&mut self, cap: usize) -> usize {
++        let fps = (self.fine.max(self.fps) * 3 / 2).min(cap);
++        *self = Self {
++            fps,
++            hold: 2,
++            ..Default::default()
++        };
++        fps
++    }
++}
++
++/// Asks for a smaller picture in the game mode, instead of fewer frames, when decoding falls
++/// behind.
++#[derive(Debug, Default)]
++struct GamePicture {
++    ladder: crate::near_scale::Ladder,
++    seconds: u32,
++    early: u32, // backlogs in the first seconds
++    short: u32, // seconds in a row with less than the frame rate the user set
++}
++
++impl GamePicture {
++    // A GPU that has just woken up from its idle clock is slow, once.
++    const START: u32 = 10;
++    // Long enough to climb to the full rate from half of it.
++    const SHORT: u32 = 8;
++
++    /// Called once a second. The size to ask for if it changes, and whether it gets smaller.
++    fn next(
++        &mut self,
++        game: bool,
++        limiter: &FpsLimiter,
++        cap: usize,
++        real_fps: usize,
++    ) -> Option<(u32, bool)> {
++        let mut overloaded = limiter.overloaded;
++        let before = self.ladder.percent();
++        if !game {
++            *self = Default::default();
++            return (before != 100).then_some((100, false));
++        }
++        self.seconds = self.seconds.saturating_add(1);
++        if overloaded && self.seconds <= Self::START {
++            self.early += 1;
++            overloaded = self.early >= 2;
++        }
++        // Without a backlog the rate can still be stuck just below what the user wants. When the
++        // peer has nothing to send it says nothing.
++        if limiter.fps * 20 >= cap * 19 {
++            self.short = 0;
++        } else if real_fps * 10 >= limiter.fps * 8 {
++            self.short += 1;
++        }
++        if self.short >= Self::SHORT {
++            self.short = 0;
++            overloaded = true;
++        }
++        let percent = self.ladder.tick(overloaded);
++        (percent != before).then_some((percent, percent < before))
++    }
  }
  
  struct VideoThread {
-@@ -3404,6 +3507,141 @@ mod tests {
+@@ -3404,6 +3614,213 @@ mod tests {
      }
  }
  
 +#[cfg(test)]
 +mod fps_limiter_tests {
-+    use super::{FpsLimiter, FpsSample};
++    use super::{FpsLimiter, FpsSample, GamePicture};
 +
 +    /// A viewer whose GPU speeds up with load, fed for `secs` by a peer that has `content`
 +    /// frames a second to send. Returns the frames shown per second and the longest queue.
@@ -13066,6 +13859,78 @@ index f0f5d1a..2338803 100644
 +        let (shown, longest) = watch(&mut l, 180, 144, 144, 14.0, 12.5); // 80 fps at best
 +        assert!(mean(&shown[10..]) >= 68, "{shown:?}");
 +        assert!(longest <= 30, "{longest}"); // under 400 ms, and rarely
++    }
++
++    /// Like `watch` at a steady speed, for a viewer in the game mode who asks for a smaller
++    /// picture. Returns the frames shown per second and the sizes in percent.
++    fn play(secs: usize, full_ms: impl Fn(usize) -> f64) -> (Vec<usize>, Vec<u32>) {
++        let (mut limiter, mut picture) = (FpsLimiter::default(), GamePicture::default());
++        let (mut shown, mut sizes) = (vec![], vec![]);
++        let (mut queue, mut fps, mut percent) = (0.0f64, 144, 100);
++        for sec in 0..secs {
++            let area = (percent as f64 / 100.0).powi(2);
++            let frame_ms = 1.5 + (full_ms(sec) - 1.5) * area;
++            let arrived = fps as f64;
++            let done = (queue + arrived).min(1000.0 / frame_ms);
++            let before = queue;
++            queue += arrived - done;
++            shown.push(done as usize);
++            sizes.push(percent);
++            fps = limiter.next(FpsSample {
++                cap: 144,
++                decode_fps: (1000.0 / frame_ms) as usize,
++                real_fps: arrived as usize,
++                queued: queue as usize + sec % 3,
++                waiting: queue.min(before) as usize,
++                direct: true,
++                restarted: sec == 0,
++            });
++            if let Some((size, smaller)) = picture.next(true, &limiter, 144, arrived as usize) {
++                percent = size;
++                if smaller {
++                    fps = limiter.go_on_smaller(144);
++                }
++            }
++        }
++        (shown, sizes)
++    }
++
++    #[test]
++    fn a_game_gives_up_sharpness_and_not_frames() {
++        // 80 fps at best at the full size, and 128 at three quarters of it.
++        let (shown, sizes) = play(120, |_| 12.5);
++        println!("{shown:?} {sizes:?}");
++        assert!(mean(&shown[5..20]) >= 110);
++        // Now and then it finds out whether a sharper picture works by now.
++        assert!(shown[20..].iter().all(|v| *v >= 110));
++        assert!(mean(&shown[20..]) >= 140);
++        assert!(sizes[20..].iter().filter(|v| **v != 50).count() <= 12);
++    }
++
++    #[test]
++    fn a_game_gets_its_sharpness_back() {
++        // Something else keeps the GPU busy for a while.
++        let (shown, sizes) = play(240, |s| if (60..90).contains(&s) { 10.0 } else { 5.0 });
++        assert!(sizes[..60].iter().all(|v| *v == 100), "{sizes:?}");
++        assert!(sizes[62..90].iter().all(|v| *v < 100), "{sizes:?}");
++        assert!(sizes[180..].iter().all(|v| *v == 100), "{sizes:?}");
++        assert!(mean(&shown[60..90]) >= 125, "{shown:?}");
++        assert!(shown[100..].iter().all(|v| *v >= 140), "{shown:?}");
++    }
++
++    #[test]
++    fn leaving_the_game_mode_brings_the_full_picture_back() {
++        let mut picture = GamePicture::default();
++        let busy = FpsLimiter {
++            fps: 60,
++            overloaded: true,
++            ..Default::default()
++        };
++        let mut next = |game| picture.next(game, &busy, 144, 60);
++        let asked: Vec<_> = (0..12).filter_map(|_| next(true)).collect();
++        assert_eq!(asked, [(75, true), (50, true)]);
++        assert_eq!(next(false), Some((100, false)));
++        assert_eq!(next(false), None);
 +    }
 +
 +    #[test]
@@ -13312,10 +14177,21 @@ index 57f4106..5d1ad92 100644
          }
      }
 diff --git a/src/flutter.rs b/src/flutter.rs
-index 2f4efad..20a3dcc 100644
+index 2f4efad..1f6b029 100644
 --- a/src/flutter.rs
 +++ b/src/flutter.rs
-@@ -734,6 +734,14 @@ impl InvokeUiSession for FlutterHandler {
+@@ -491,7 +491,9 @@ impl VideoRenderer {
+             return false;
+         }
+ 
+-        if info.size.0 != rgba.w || info.size.1 != rgba.h {
++        if (info.size.0 != rgba.w || info.size.1 != rgba.h)
++            && !crate::near_scale::is_picture_of((rgba.w, rgba.h), info.size)
++        {
+             log::error!(
+                 "width/height mismatch: ({},{}) != ({},{})",
+                 info.size.0,
+@@ -734,6 +736,19 @@ impl InvokeUiSession for FlutterHandler {
                      &status.codec_format.map_or(NULL, |it| it.to_string()),
                  ),
                  ("chroma", &status.chroma.map_or(NULL, |it| it.to_string())),
@@ -13326,6 +14202,11 @@ index 2f4efad..20a3dcc 100644
 +                (
 +                    "decode_ms",
 +                    &status.decode_ms.map_or(NULL, |it| it.to_string()),
++                ),
++                (
++                    "near",
++                    &serde_json::to_string(&status.near.into_iter().collect::<HashMap<_, _>>())
++                        .unwrap_or(NULL),
 +                ),
              ],
              &[],
@@ -13390,6 +14271,20 @@ index 9368589..89abb00 100644
          ("Enable terminal", "Bật Terminal"),
          ("New tab", "Tab mới"),
          ("Keep terminal sessions on disconnect", "Giữ phiên terminal khi ngắt kết nối"),
+diff --git a/src/lib.rs b/src/lib.rs
+index f6e48a1..0d8689c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -51,6 +51,9 @@ pub mod core_main;
+ mod custom_server;
+ mod lang;
+ #[cfg(not(any(target_os = "android", target_os = "ios")))]
++mod near_direct;
++mod near_meter;
++mod near_scale;
+ mod port_forward;
+ mod port_forward_mux;
+ 
 diff --git a/src/platform/windows.rs b/src/platform/windows.rs
 index e378264..a9d8319 100644
 --- a/src/platform/windows.rs
@@ -13413,7 +14308,7 @@ index e378264..a9d8319 100644
          version_major = versions[0];
      }
 diff --git a/src/rendezvous_mediator.rs b/src/rendezvous_mediator.rs
-index abb2774..166f446 100644
+index abb2774..b85c08e 100644
 --- a/src/rendezvous_mediator.rs
 +++ b/src/rendezvous_mediator.rs
 @@ -289,6 +289,15 @@ pub(crate) fn reset_needs_deploy_notification() {
@@ -13432,7 +14327,15 @@ index abb2774..166f446 100644
  async fn wait_for_retry(delay: f32, restarted: tokio::sync::futures::Notified<'_>) {
      select! {
          _ = sleep(delay) => {}
-@@ -651,8 +660,11 @@ impl RendezvousMediator {
+@@ -345,6 +354,7 @@ impl RendezvousMediator {
+         tokio::spawn(async move {
+             direct_server(server_cloned).await;
+         });
++        tokio::spawn(crate::near_direct::serve(server.clone()));
+         #[cfg(target_os = "android")]
+         let start_lan_listening = true;
+         #[cfg(not(any(target_os = "android", target_os = "ios")))]
+@@ -651,8 +661,11 @@ impl RendezvousMediator {
          let host = check_port(&host, RENDEZVOUS_PORT);
          log::info!("start tcp: {}", hbb_common::websocket::check_ws(&host));
          let mut conn = connect_tcp(host.clone(), CONNECT_TIMEOUT).await?;
@@ -13446,7 +14349,7 @@ index abb2774..166f446 100644
          let mut rz = Self {
              addr: conn.local_addr().into_target_addr()?,
              host: host.clone(),
-@@ -712,6 +724,7 @@ impl RendezvousMediator {
+@@ -712,6 +725,7 @@ impl RendezvousMediator {
              || Config::is_proxy()
              || use_ws()
              || crate::is_udp_disabled()
@@ -13454,11 +14357,126 @@ index abb2774..166f446 100644
          {
              Self::start_tcp(server, host).await
          } else {
+diff --git a/src/server.rs b/src/server.rs
+index 2db5fe6..4f8dee0 100644
+--- a/src/server.rs
++++ b/src/server.rs
+@@ -91,6 +91,7 @@ pub struct ConnectionMeta {
+     pub control_permissions: Option<ControlPermissions>,
+     pub controlled_context: Option<ControlledContext>,
+     pub is_kcp: bool,
++    pub must_be_secure: bool, // NearPC: nobody vouches for this path but the handshake
+ }
+ 
+ #[cfg(any(target_os = "macos", target_os = "linux"))]
+@@ -235,6 +236,9 @@ pub async fn create_tcp_connection(
+             bail!("evicted to make room for a newer unauthenticated connection");
+         }
+     }
++    if meta.must_be_secure && !stream.is_secured() {
++        bail!("no encryption with {addr}");
++    }
+ 
+     #[cfg(target_os = "macos")]
+     {
+diff --git a/src/server/connection.rs b/src/server/connection.rs
+index 40efeed..0873fe9 100644
+--- a/src/server/connection.rs
++++ b/src/server/connection.rs
+@@ -591,6 +591,7 @@ impl Connection<'_> {
+             control_permissions,
+             controlled_context,
+             is_kcp,
++            ..
+         } = meta;
+         // Android is not supported yet, so we always set control_permissions to None.
+         #[cfg(target_os = "android")]
+@@ -1305,7 +1306,12 @@ impl Connection<'_> {
+                     if conn.last_test_delay.is_none() && !(conn.port_forward_socket.is_some() && conn.authorized) {
+                         conn.last_test_delay = Some(Instant::now());
+                         let mut msg_out = Message::new();
++                        let times = video_service::last_second();
+                         msg_out.set_test_delay(TestDelay{
++                            near_sent_fps: times.sent_fps,
++                            near_asked_fps: times.asked_fps,
++                            near_encode: times.encode,
++                            near_deliver: times.deliver,
+                             last_delay: conn.network_delay,
+                             target_bitrate: video_service::VIDEO_QOS.lock().unwrap().bitrate(),
+                             ..Default::default()
+@@ -2126,6 +2132,11 @@ impl Connection<'_> {
+         }
+         #[cfg(target_os = "windows")]
+         {
++            platform_additions.insert("near_scale".into(), json!(true));
++            platform_additions.insert(
++                "near_direct".into(),
++                json!(crate::near_direct::own_addresses()),
++            );
+             platform_additions.insert(
+                 "is_installed".into(),
+                 json!(crate::platform::is_installed()),
+@@ -5204,6 +5215,20 @@ impl Connection<'_> {
+                 .unwrap()
+                 .user_custom_fps(self.inner.id(), o.custom_fps as _);
+         }
++        if let Ok(q) = o.near_game.enum_value() {
++            if q != BoolOption::NotSet {
++                video_service::VIDEO_QOS
++                    .lock()
++                    .unwrap()
++                    .user_game(self.inner.id(), q == BoolOption::Yes);
++            }
++        }
++        if o.near_scale > 0 {
++            video_service::VIDEO_QOS
++                .lock()
++                .unwrap()
++                .user_scale_limit(self.inner.id(), o.near_scale);
++        }
+         if let Some(q) = o.supported_decoding.clone().take() {
+             scrap::codec::Encoder::update(scrap::codec::EncodingUpdate::Update(self.inner.id(), q));
+         }
+@@ -6331,6 +6356,8 @@ impl Connection<'_> {
+             && option.image_quality.enum_value() == Ok(ImageQuality::NotSet)
+             && option.custom_image_quality == 0
+             && option.custom_fps == 0
++            && option.near_scale == 0
++            && Self::is_bool_option_not_set(option.near_game)
+             && Self::is_bool_option_not_set(option.lock_after_session_end)
+             && Self::is_bool_option_not_set(option.show_remote_cursor)
+             && Self::is_bool_option_not_set(option.privacy_mode)
+@@ -6462,6 +6489,10 @@ impl Connection<'_> {
+         if option.custom_fps >= 0 {
+             scoped.custom_fps = option.custom_fps;
+         }
++        if let Ok(value) = option.near_game.enum_value() {
++            scoped.near_game = value.into();
++        }
++        scoped.near_scale = option.near_scale;
+         scoped.supported_decoding = option.supported_decoding.clone();
+         if let Ok(value) = option.disable_audio.enum_value() {
+             scoped.disable_audio = value.into();
+@@ -6492,6 +6523,8 @@ impl Connection<'_> {
+         option.image_quality.enum_value() != Ok(ImageQuality::NotSet)
+             || option.custom_image_quality != 0
+             || option.custom_fps != 0
++            || option.near_scale != 0
++            || !Self::is_bool_option_not_set(option.near_game)
+             || option.supported_decoding.is_some()
+             || !Self::is_bool_option_not_set(option.lock_after_session_end)
+             || !Self::is_bool_option_not_set(option.show_remote_cursor)
 diff --git a/src/server/video_qos.rs b/src/server/video_qos.rs
-index 96ffa63..50d9ffd 100644
+index 96ffa63..3ce88a7 100644
 --- a/src/server/video_qos.rs
 +++ b/src/server/video_qos.rs
-@@ -50,7 +50,7 @@ delay:
+@@ -1,4 +1,5 @@
+ use super::*;
++use crate::near_scale::{self, Ladder};
+ use scrap::codec::{Quality, BR_BALANCED, BR_BEST, BR_SPEED};
+ use std::{
+     collections::VecDeque,
+@@ -50,7 +51,7 @@ delay:
  // Constants
  pub const FPS: u32 = 30;
  pub const MIN_FPS: u32 = 1;
@@ -13467,11 +14485,361 @@ index 96ffa63..50d9ffd 100644
  pub const INIT_FPS: u32 = 15;
  const MIN_AUTO_FPS: u32 = 5;
  
+@@ -99,6 +100,7 @@ impl UserDelay {
+         delay: u32,
+         bitrate_first: bool,
+         braked: bool,
++        hold: bool,
+     ) -> u32 {
+         // A spike stays in the average for several samples; confirm congestion with fresh samples.
+         let delay = delay.saturating_sub(self.rtt_calculator.get_rtt().unwrap_or_default());
+@@ -131,7 +133,8 @@ impl UserDelay {
+             self.samples_since_restore = None;
+         }
+         // The timeout brake already reduced for the probe this reply answers.
+-        if fps >= current_fps || braked {
++        // The delay of a game counts double, so this is a second.
++        if fps >= current_fps || braked || (hold && delay < 2000) {
+             return current_fps;
+         }
+         // An extra second of delay cannot wait for another confirmation.
+@@ -260,6 +263,8 @@ impl UserDelay {
+ // User session data structure
+ #[derive(Default, Debug, Clone)]
+ struct UserData {
++    game: bool,                   // NearPC: frame rate and delay come before sharpness
++    scale_limit: u32, // NearPC: the largest picture this viewer can decode, see near_scale
+     auto_adjust_fps: Option<u32>, // reserve for compatibility
+     custom_fps: Option<u32>,
+     quality: Option<(i64, Quality)>, // (time, quality)
+@@ -296,6 +301,13 @@ pub struct VideoQoS {
+     bitrate_store: u32,
+     adjust_ratio_instant: Instant,
+     abr_config: bool,
++    congested_ratio: f32, // NearPC: what was too much the last time
++    last_reduction: Option<Instant>,
++    network_scale: u32, // NearPC: the picture size the bitrate is enough for, in percent
++    network_scale_instant: Option<Instant>,
++    host_ladder: Ladder,    // NearPC: steps down while encoding is too slow
++    host_slow_seconds: u32, // in a row
++    scaling_failed: bool,
+     first_reply_adjusts_ratio: bool, // false on Linux, where it can create vaapi twice
+     #[cfg(test)]
+     test_now: Option<Instant>,
+@@ -311,6 +323,13 @@ impl Default for VideoQoS {
+             bitrate_store: 0,
+             adjust_ratio_instant: Instant::now(),
+             abr_config: true,
++            congested_ratio: f32::MAX,
++            last_reduction: None,
++            network_scale: 100,
++            network_scale_instant: None,
++            host_ladder: Default::default(),
++            host_slow_seconds: 0,
++            scaling_failed: false,
+             first_reply_adjusts_ratio: !cfg!(target_os = "linux"),
+             #[cfg(test)]
+             test_now: None,
+@@ -451,6 +470,20 @@ impl VideoQoS {
+             user.quality = quality;
+             // update ratio directly
+             self.ratio = self.latest_quality().ratio();
++            self.update_network_scale();
++        }
++    }
++
++    pub fn user_game(&mut self, id: i32, game: bool) {
++        if let Some(user) = self.users.get_mut(&id) {
++            user.game = game;
++        }
++        self.update_network_scale();
++    }
++
++    pub fn user_scale_limit(&mut self, id: i32, percent: u32) {
++        if let Some(user) = self.users.get_mut(&id) {
++            user.scale_limit = percent;
+         }
+     }
+ 
+@@ -465,6 +498,7 @@ impl VideoQoS {
+         // Fewer frames only save bytes with encoders that size frames for a fixed rate;
+         // bitrate-targeted encoders keep the bitrate, so the bitrate has to come down first.
+         let bitrate_first = self.can_reduce_bitrate();
++        let game = self.game();
+ 
+         // For bad network, small fps means quick reaction and high quality
+         let (min_fps, normal_fps) = if target_ratio >= BR_BEST {
+@@ -489,6 +523,13 @@ impl VideoQoS {
+             if !braked {
+                 user.delay.rtt_calculator.update(delay);
+             }
++            // What is hardly noticed on a desktop is already a handicap in a game.
++            let delay = if game {
++                let base = user.delay.rtt_calculator.get_rtt().unwrap_or(delay);
++                delay.saturating_add(delay.saturating_sub(base))
++            } else {
++                delay
++            };
+             user.delay.add_delay(delay);
+             let mut avg_delay = user.delay.avg_delay();
+             avg_delay = avg_delay.max(10);
+@@ -557,9 +598,21 @@ impl VideoQoS {
+                 fps = fps.max(min_fps);
+             }
+             fps = fps.max(MIN_AUTO_FPS.min(user_cap));
++            // As long as fewer bits, and with them a smaller picture, can help, the frame rate
++            // of a game stays. Every further step takes two replies at the last one.
++            let hold = game && bitrate_first;
++            if hold
++                && user
++                    .delay
++                    .replies_after_bitrate_reduction
++                    .unwrap_or_default()
++                    >= 2
++            {
++                user.delay.replies_after_bitrate_reduction = None;
++            }
+             fps = user
+                 .delay
+-                .limit_fps_change(current_fps, fps, delay, bitrate_first, braked);
++                .limit_fps_change(current_fps, fps, delay, bitrate_first, braked, hold);
+             fps = user
+                 .delay
+                 .accelerate_startup(current_fps, fps, user_cap, delay, braked);
+@@ -590,14 +643,31 @@ impl VideoQoS {
+         {
+             self.adjust_ratio(false);
+         }
+-        if reduce_bitrate
+-            && self.since(self.adjust_ratio_instant).as_secs() >= ADJUST_RATIO_INTERVAL as u64
+-        {
++        let interval = if game {
++            1
++        } else {
++            ADJUST_RATIO_INTERVAL as u64
++        };
++        if reduce_bitrate && self.since(self.adjust_ratio_instant).as_secs() >= interval {
+             self.adjust_ratio(false);
+         }
+     }
+ 
+     pub fn user_delay_response_elapsed(&mut self, id: i32, elapsed: u128) {
++        // More than a second of a game is on its way: do not wait for the reply that says so.
++        if elapsed >= 1000 && self.game() && self.can_reduce_bitrate() {
++            let factor = if elapsed < 2000 { 0.6 } else { 0.5 };
++            self.note_reduction();
++            // The replies tell how far down it really has to go.
++            let floor = self.min_ratio().max(self.latest_quality().ratio() * 0.25);
++            self.ratio = (self.ratio * factor).max(floor).min(self.ratio);
++            self.update_network_scale();
++            self.reset_send_counters();
++            self.adjust_ratio_instant = self.now();
++            if elapsed < 3000 {
++                return;
++            }
++        }
+         let Some(user) = self.users.get_mut(&id) else {
+             return;
+         };
+@@ -663,6 +733,72 @@ impl VideoQoS {
+         }
+     }
+ 
++    /// NearPC: one encoder serves every viewer, so all of them have to want this.
++    pub fn game(&self) -> bool {
++        !self.users.is_empty() && self.users.values().all(|u| u.game)
++    }
++
++    /// The size to encode the picture at, in percent of the display.
++    pub fn picture_scale(&self) -> u32 {
++        if !self.game() || self.scaling_failed {
++            return 100;
++        }
++        self.users
++            .values()
++            .map(|u| near_scale::nearest(u.scale_limit))
++            .chain([self.network_scale, self.host_ladder.percent()])
++            .min()
++            .unwrap_or(100)
++    }
++
++    /// Called when the picture cannot be made smaller on this computer.
++    pub fn set_scaling_failed(&mut self) {
++        self.scaling_failed = true;
++    }
++
++    /// The ratio to encode a picture of `scale` with. A smaller picture gets more bits per
++    /// pixel, yet fewer in total.
++    pub fn ratio_at(ratio: f32, scale: u32) -> f32 {
++        (ratio * 100. / scale.clamp(1, 100) as f32).min(BR_MAX)
++    }
++
++    /// Called every second with whether encoding took longer than a frame lasts.
++    pub fn on_encode_time(&mut self, too_slow: bool) {
++        self.host_slow_seconds = if too_slow {
++            self.host_slow_seconds + 1
++        } else {
++            0
++        };
++        if self.game() {
++            self.host_ladder.tick(self.host_slow_seconds >= 3);
++        }
++    }
++
++    /// Below about half of the bitrate that was asked for, a full size picture of a game falls
++    /// apart into blocks, where a smaller one is only softer.
++    fn update_network_scale(&mut self) {
++        let part = self.ratio / self.latest_quality().ratio().max(f32::EPSILON);
++        let (down, up) = match part {
++            _ if part < 0.22 => (50, 50),
++            _ if part < 0.4 => (75, 50),
++            _ if part < 0.45 => (75, 75),
++            _ if part < 0.8 => (100, 75),
++            _ => (100, 100),
++        };
++        let settled = self
++            .network_scale_instant
++            .map_or(true, |at| self.since(at).as_secs() >= 10);
++        let scale = if self.network_scale > down {
++            down
++        } else if self.network_scale < up && settled {
++            up
++        } else {
++            return;
++        };
++        self.network_scale = scale;
++        self.network_scale_instant = Some(self.now());
++    }
++
+     #[inline]
+     fn highest_fps(&self) -> u32 {
+         self.users
+@@ -722,6 +858,17 @@ impl VideoQoS {
+         self.in_vbr_state() && !self.displays.is_empty() && self.ratio > self.min_ratio() * 1.02
+     }
+ 
++    // Several cuts in a row are one congestion, which started at the first of them.
++    fn note_reduction(&mut self) {
++        if self
++            .last_reduction
++            .map_or(true, |at| self.since(at).as_secs() >= 8)
++        {
++            self.congested_ratio = self.ratio;
++        }
++        self.last_reduction = Some(self.now());
++    }
++
+     // Every ratio adjustment starts a new window for the dynamic screen counters.
+     fn reset_send_counters(&mut self) {
+         self.displays.values_mut().for_each(|d| d.send_counter = 0);
+@@ -755,9 +902,17 @@ impl VideoQoS {
+         let current_ratio = self.ratio;
+         let current_bitrate = self.bitrate();
+ 
+-        // Calculate ratio for adding 150kbps bandwidth
++        // Calculate ratio for adding 150kbps bandwidth. In a game bits go within seconds, so
++        // they come back faster too, or the picture would stay soft for minutes. Only close to
++        // the bitrate that was too much the last time it takes its time.
++        let near_the_edge = (0.6..1.2).contains(&(current_ratio / self.congested_ratio));
++        let more = if self.game() && !near_the_edge {
++            900
++        } else {
++            150
++        };
+         let ratio_add_150kbps = if current_bitrate > 0 {
+-            Some((current_bitrate + 150) as f32 * current_ratio / current_bitrate as f32)
++            Some((current_bitrate + more) as f32 * current_ratio / current_bitrate as f32)
+         } else {
+             None
+         };
+@@ -766,6 +921,7 @@ impl VideoQoS {
+         let max = target_ratio * MAX_BR_MULTIPLE;
+ 
+         let mut v = current_ratio;
++        let rush = self.game() && !near_the_edge;
+ 
+         // Three bad replies in a row confirm congestion; with a bitrate-targeted
+         // encoder the bitrate is then the only thing that drains the queue, so it
+@@ -774,7 +930,7 @@ impl VideoQoS {
+             v = current_ratio * factor;
+         } else if max_delay < 50 {
+             if dynamic_screen {
+-                v = current_ratio * 1.15;
++                v = current_ratio * if rush { 1.4 } else { 1.15 };
+             }
+         } else if max_delay < 100 {
+             if dynamic_screen {
+@@ -795,6 +951,7 @@ impl VideoQoS {
+         }
+ 
+         if reduction.is_some() {
++            self.note_reduction();
+             for user in self.users.values_mut() {
+                 if user.delay.needs_bitrate_reduction()
+                     && user.delay.replies_after_bitrate_reduction.is_none()
+@@ -810,6 +967,7 @@ impl VideoQoS {
+             }
+         }
+         self.ratio = v.clamp(min, max);
++        self.update_network_scale();
+         self.reset_send_counters();
+         self.adjust_ratio_instant = self.now();
+     }
+@@ -972,6 +1130,7 @@ mod tests {
+     mod adaptation;
+     mod baseline;
+     mod jitter;
++    mod near_game;
+     mod recovery;
+     mod sim;
+     mod smoke;
+diff --git a/src/server/video_qos/tests/sim.rs b/src/server/video_qos/tests/sim.rs
+index 790f23b..4d809b0 100644
+--- a/src/server/video_qos/tests/sim.rs
++++ b/src/server/video_qos/tests/sim.rs
+@@ -317,6 +317,10 @@ fn percentile_f64(values: &[f64], p: f64) -> f64 {
+ }
+ 
+ pub fn run(sc: &Scenario) -> Report {
++    run_with(sc, false)
++}
++
++pub fn run_with(sc: &Scenario, game: bool) -> Report {
+     let mut network_rng = Rng::new(sc.seed);
+     let mut probe_rng = Rng::new(sc.seed ^ 0x5052_4F42_45);
+     let mut encoder = Encoder {
+@@ -337,6 +341,7 @@ pub fn run(sc: &Scenario) -> Report {
+ 
+     let mut qos = super::smoke::session(sc.limit, sc.quality);
+     qos.abr_config = sc.abr;
++    qos.user_game(1, game);
+     if sc.abr {
+         qos.new_display("sim".to_owned());
+         qos.set_support_changing_quality("sim", true);
+@@ -371,7 +376,10 @@ pub fn run(sc: &Scenario) -> Report {
+         // The video loop reports the bitrate as soon as it applies a new ratio.
+         let fps = qos.fps();
+         let ratio = qos.ratio();
+-        let bitrate_kbps = BASE_KBPS * ratio as f64;
++        // The bits of a smaller picture: fewer pixels, with more bits each.
++        let scale = qos.picture_scale();
++        let area = (scale as f64 / 100.0).powi(2);
++        let bitrate_kbps = BASE_KBPS * VideoQoS::ratio_at(ratio, scale) as f64 * area;
+         qos.store_bitrate(bitrate_kbps as u32);
+         let produce_rate = match sc.content {
+             Content::Video => fps as f64,
 diff --git a/src/server/video_service.rs b/src/server/video_service.rs
-index 5801dd9..c7d0d57 100644
+index 5801dd9..6c90762 100644
 --- a/src/server/video_service.rs
 +++ b/src/server/video_service.rs
-@@ -69,6 +69,8 @@ mod static_refresh;
+@@ -64,11 +64,15 @@ use std::{
+ 
+ pub const OPTION_REFRESH: &'static str = "refresh";
+ 
++mod near_picture;
+ mod static_refresh;
++pub use near_picture::last_second;
+ 
  #[cfg(windows)]
  const DXGI_RECOVERY_LIMIT: usize = 3;
  #[cfg(windows)]
@@ -13480,7 +14848,16 @@ index 5801dd9..c7d0d57 100644
  const DXGI_RECOVERY_WINDOW: Duration = Duration::from_secs(10);
  #[cfg(windows)]
  const DXGI_RECOVERY_FRAME_GRACE: Duration = Duration::from_secs(2);
-@@ -717,6 +719,8 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -658,7 +662,7 @@ fn run(vs: VideoService) -> ResultType<()> {
+     );
+     let client_record = video_qos.record();
+     drop(video_qos);
+-    let (mut encoder, encoder_cfg, codec_format, use_i444, recorder) = match setup_encoder(
++    let (mut encoder, mut encoder_cfg, codec_format, use_i444, recorder) = match setup_encoder(
+         &c,
+         sp.name(),
+         quality,
+@@ -717,6 +721,8 @@ fn run(vs: VideoService) -> ResultType<()> {
      let mut frame_controller = VideoFrameController::new(display_idx);
  
      let start = time::Instant::now();
@@ -13489,7 +14866,80 @@ index 5801dd9..c7d0d57 100644
      let mut last_check_displays = time::Instant::now();
      #[cfg(windows)]
      let mut try_gdi = 1;
-@@ -819,8 +823,10 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -729,14 +735,14 @@ fn run(vs: VideoService) -> ResultType<()> {
+     let mut would_block_count = 0u32;
+     let mut yuv = Vec::new();
+     let mut mid_data = Vec::new();
++    let mut scaled_data = Vec::new();
+     let mut repeat_encode_counter = 0;
+     let repeat_encode_max = 10;
+     let mut encode_fail_counter = 0;
+     let mut first_frame = true;
+     // Set once the encoder emits its first packet; until then it may legitimately return nothing.
+     let mut encoder_warmed_up = false;
+-    let capture_width = c.width;
+-    let capture_height = c.height;
++    let mut picture = near_picture::Picture::new(&c, 100);
+     let mut static_refresh = static_refresh::StaticRefresh::new(
+         vs.source,
+         codec_format,
+@@ -744,8 +750,8 @@ fn run(vs: VideoService) -> ResultType<()> {
+         &sp,
+         &recorder,
+         display_idx,
+-        capture_width,
+-        capture_height,
++        picture.width,
++        picture.height,
+     );
+     let (mut second_instant, mut send_counter) = (Instant::now(), 0);
+ 
+@@ -761,6 +767,44 @@ fn run(vs: VideoService) -> ResultType<()> {
+             &mut second_instant,
+             &sp.name(),
+         )?;
++        if let Some(percent) = near_picture::wanted(vs.source, &picture) {
++            let new_picture = near_picture::Picture::new(&c, percent);
++            match near_picture::resize(
++                &mut c,
++                sp.name(),
++                quality,
++                client_record || record_incoming,
++                last_portable_service_running,
++                vs.source,
++                use_i444,
++                &new_picture,
++            ) {
++                Ok(resized) => (encoder, encoder_cfg) = resized,
++                Err(err) => {
++                    log::error!("Failed to resize the picture to {percent}%: {err:?}");
++                    VIDEO_QOS.lock().unwrap().set_scaling_failed();
++                    bail!("SWITCH");
++                }
++            }
++            picture = new_picture;
++            VIDEO_QOS.lock().unwrap().store_bitrate(encoder.bitrate());
++            // What is kept of the last frame has the old size.
++            yuv.clear();
++            repeat_encode_counter = 0;
++            encode_fail_counter = 0;
++            first_frame = true;
++            encoder_warmed_up = false;
++            static_refresh = static_refresh::StaticRefresh::new(
++                vs.source,
++                codec_format,
++                &encoder_cfg,
++                &sp,
++                &recorder,
++                display_idx,
++                picture.width,
++                picture.height,
++            );
++        }
+         // On macOS, a refresh here would destroy a hardware encoder that has been fed a frame but
+         // not yet produced its first packet, restarting the warm-up forever. Defer until it has;
+         // one that never does is still switched away from by max_fail_times in handle_one_frame.
+@@ -819,8 +863,10 @@ fn run(vs: VideoService) -> ResultType<()> {
  
          let time = now - start;
          let ms = (time.as_secs() * 1000 + time.subsec_millis() as u64) as i64;
@@ -13500,15 +14950,30 @@ index 5801dd9..c7d0d57 100644
                  repeat_encode_counter = 0;
                  if frame.valid() {
                      let screenshot_key = (vs.source, display_idx);
-@@ -886,6 +892,7 @@ fn run(vs: VideoService) -> ResultType<()> {
-                         capture_height,
+@@ -870,7 +916,7 @@ fn run(vs: VideoService) -> ResultType<()> {
+                         }
+                     }
+ 
+-                    let frame = frame.to(encoder.yuvfmt(), &mut yuv, &mut mid_data)?;
++                    let frame = frame.to(encoder.yuvfmt(), &mut yuv, &mut mid_data, &mut scaled_data)?;
+                     static_refresh.on_frame(&frame);
+                     let result = handle_one_frame(
+                         display_idx,
+@@ -882,10 +928,11 @@ fn run(vs: VideoService) -> ResultType<()> {
+                         &mut encode_fail_counter,
+                         &mut first_frame,
+                         &mut encoder_warmed_up,
+-                        capture_width,
+-                        capture_height,
++                        picture.width,
++                        picture.height,
                      )?;
                      static_refresh.on_frame_encoded(&result);
 +                    encoded_at = Some((captured_at, Instant::now()));
                      frame_controller.set_send(now, result.send_conn_ids);
                      send_counter += 1;
                  }
-@@ -910,7 +917,9 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -910,7 +957,9 @@ fn run(vs: VideoService) -> ResultType<()> {
                      .unwrap_or(true)
                  {
                      if try_gdi > 0 && !c.is_gdi() {
@@ -13519,7 +14984,18 @@ index 5801dd9..c7d0d57 100644
                              c.set_gdi();
                              try_gdi = 0;
                              log::info!("No image, fall back to gdi");
-@@ -1010,6 +1019,10 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -948,8 +997,8 @@ fn run(vs: VideoService) -> ResultType<()> {
+                             &mut encode_fail_counter,
+                             &mut first_frame,
+                             &mut encoder_warmed_up,
+-                            capture_width,
+-                            capture_height,
++                            picture.width,
++                            picture.height,
+                         )?
+                         .send_conn_ids;
+                         static_refresh.on_encoded(!send_conn_ids.is_empty());
+@@ -1010,6 +1059,10 @@ fn run(vs: VideoService) -> ResultType<()> {
              }
          }
  
@@ -13530,7 +15006,7 @@ index 5801dd9..c7d0d57 100644
          let mut fetched_conn_ids = HashSet::new();
          let timeout_millis = 3_000u64;
          let wait_begin = Instant::now();
-@@ -1024,18 +1037,99 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -1024,18 +1077,109 @@ fn run(vs: VideoService) -> ResultType<()> {
              }
          }
          DISPLAY_CONN_IDS.lock().unwrap().remove(&display_idx);
@@ -13553,6 +15029,7 @@ index 5801dd9..c7d0d57 100644
  
 +/// Where the time of a frame goes, logged every ten seconds of motion.
 +struct FrameTimes {
++    second: near_picture::SecondMeter,
 +    since: Instant,
 +    frames: u32,
 +    capture: Duration,
@@ -13563,6 +15040,7 @@ index 5801dd9..c7d0d57 100644
 +impl FrameTimes {
 +    fn new(since: Instant) -> Self {
 +        Self {
++            second: near_picture::SecondMeter::new(since),
 +            since,
 +            frames: 0,
 +            capture: Duration::ZERO,
@@ -13583,6 +15061,14 @@ index 5801dd9..c7d0d57 100644
 +        self.capture += captured.saturating_duration_since(begin);
 +        self.encode += encoded.saturating_duration_since(captured);
 +        self.deliver += delivered.saturating_duration_since(encoded);
++        if let Some(times) = self.second.add(
++            encoded.saturating_duration_since(captured),
++            delivered.saturating_duration_since(encoded),
++            delivered,
++            spf,
++        ) {
++            near_picture::report(times);
++        }
 +        let secs = delivered.saturating_duration_since(self.since).as_secs_f32();
 +        if secs < 10. {
 +            return;
@@ -13632,8 +15118,84 @@ index 5801dd9..c7d0d57 100644
  struct Raii {
      display_idx: usize,
      name: String,
+@@ -1091,6 +1235,7 @@ fn setup_encoder(
+         client_record || record_incoming,
+         last_portable_service_running,
+         source,
++        (c.width, c.height),
+     );
+     Encoder::set_fallback(&encoder_cfg);
+     let codec_format = Encoder::negotiated_codec();
+@@ -1107,6 +1252,7 @@ fn get_encoder_config(
+     record: bool,
+     _portable_service: bool,
+     _source: VideoSource,
++    (width, height): (usize, usize),
+ ) -> EncoderCfg {
+     #[cfg(all(windows, feature = "vram"))]
+     if _portable_service || c.is_gdi() || _source == VideoSource::Camera {
+@@ -1124,8 +1270,8 @@ fn get_encoder_config(
+             if let Some(feature) = VRamEncoder::try_get(&c.device(), negotiated_codec) {
+                 return EncoderCfg::VRAM(VRamEncoderConfig {
+                     device: c.device(),
+-                    width: c.width,
+-                    height: c.height,
++                    width,
++                    height,
+                     quality,
+                     feature,
+                     keyframe_interval,
+@@ -1136,23 +1282,23 @@ fn get_encoder_config(
+                 return EncoderCfg::HWRAM(HwRamEncoderConfig {
+                     name: hw.name,
+                     mc_name: hw.mc_name,
+-                    width: c.width,
+-                    height: c.height,
++                    width,
++                    height,
+                     quality,
+                     keyframe_interval,
+                 });
+             }
+             EncoderCfg::VPX(VpxEncoderConfig {
+-                width: c.width as _,
+-                height: c.height as _,
++                width: width as _,
++                height: height as _,
+                 quality,
+                 codec: VpxVideoCodecId::VP9,
+                 keyframe_interval,
+             })
+         }
+         format @ (CodecFormat::VP8 | CodecFormat::VP9) => EncoderCfg::VPX(VpxEncoderConfig {
+-            width: c.width as _,
+-            height: c.height as _,
++            width: width as _,
++            height: height as _,
+             quality,
+             codec: if format == CodecFormat::VP8 {
+                 VpxVideoCodecId::VP8
+@@ -1162,14 +1308,14 @@ fn get_encoder_config(
+             keyframe_interval,
+         }),
+         CodecFormat::AV1 => EncoderCfg::AOM(AomEncoderConfig {
+-            width: c.width as _,
+-            height: c.height as _,
++            width: width as _,
++            height: height as _,
+             quality,
+             keyframe_interval,
+         }),
+         _ => EncoderCfg::VPX(VpxEncoderConfig {
+-            width: c.width as _,
+-            height: c.height as _,
++            width: width as _,
++            height: height as _,
+             quality,
+             codec: VpxVideoCodecId::VP9,
+             keyframe_interval,
 diff --git a/src/ui_session_interface.rs b/src/ui_session_interface.rs
-index d9146f2..b5def01 100644
+index d9146f2..7fdef37 100644
 --- a/src/ui_session_interface.rs
 +++ b/src/ui_session_interface.rs
 @@ -497,14 +497,6 @@ impl<T: InvokeUiSession> Session<T> {
@@ -13651,6 +15213,44 @@ index d9146f2..b5def01 100644
      }
  
      pub fn save_trackpad_speed(&self, trackpad_speed: i32) {
+@@ -645,7 +637,24 @@ impl<T: InvokeUiSession> Session<T> {
+         if k.eq("remote_dir") {
+             v = lc.get_all_remote_dir(v);
+         }
++        let game = (k == crate::client::MODE_OPTION).then_some(v == crate::client::GAME_MODE);
+         lc.set_option(k, v);
++        drop(lc);
++        if let Some(game) = game {
++            let mut misc = Misc::new();
++            misc.set_option(OptionMessage {
++                near_game: if game {
++                    option_message::BoolOption::Yes
++                } else {
++                    option_message::BoolOption::No
++                }
++                .into(),
++                ..Default::default()
++            });
++            let mut msg = Message::new();
++            msg.set_misc(misc);
++            self.send(Data::Message(msg));
++        }
+     }
+ 
+     #[inline]
+@@ -1931,6 +1940,12 @@ impl<T: InvokeUiSession> Interface for Session<T> {
+             self.update_quality_status(QualityStatus {
+                 delay: Some(t.last_delay as _),
+                 target_bitrate: Some(t.target_bitrate as _),
++                near: vec![
++                    ("sent_fps", t.near_sent_fps),
++                    ("asked_fps", t.near_asked_fps),
++                    ("encode", t.near_encode),
++                    ("deliver", t.near_deliver),
++                ],
+                 ..Default::default()
+             });
+             handle_test_delay(t, peer).await;
 diff --git a/src/update_metadata.rs b/src/update_metadata.rs
 index 7dd275f..e13d1f3 100644
 --- a/src/update_metadata.rs

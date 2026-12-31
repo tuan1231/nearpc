@@ -17,7 +17,9 @@ NearPC không phải sản phẩm của RustDesk.
 - Thông số cho biết trễ ở khâu nào: mạng, chờ giải mã hay giải mã; máy xem tự xả hàng khung hình đang chờ để hình không bị trễ dồn
 - Mạng khựng một nhịp không còn bị hiểu nhầm là giải mã chậm, nên FPS không bị ghìm xuống nhiều giây
 - Máy bị điều khiển xin Windows ưu tiên card đồ họa cho việc quay và nén hình, để game chiếm hết card không làm hình khựng
-- Hai chế độ Mượt (144 FPS) và Nét (60 FPS, màu 4:4:4), nhớ riêng cho từng máy
+- Ba chế độ Game, Mượt (144 FPS) và Nét (60 FPS, màu 4:4:4), nhớ riêng cho từng máy. Chế độ Game tự giảm bitrate rồi giảm cỡ hình (100%, 75%, 50%) trước khi để tụt FPS
+- Đo từng khâu mỗi giây: máy kia nén, mạng, chờ, giải mã, hiển thị. Nút "Sao chép số đo" chép lại và nói khâu nào chậm nhất
+- Nối thẳng khi máy chủ không trả lời: máy xem nhớ danh tính và địa chỉ của máy đã từng kết nối, rồi nối vào cổng TCP 21120 của máy đó, luôn mã hóa và kiểm tra đúng máy. Tắt được trong Cài đặt → Bảo mật
 - Tự cập nhật từ Releases của repo này thay vì của RustDesk. Repo phải để công khai thì app mới thấy bản mới
 - Tên và icon riêng
 
@@ -25,10 +27,13 @@ NearPC không phải sản phẩm của RustDesk.
 Tab **Actions** → **Build NearPC (Windows)** → **Run workflow**. Tải file ở mục **Artifacts** khi xong.
 
 ## Phát hành
-1. Tăng số cuối của `version` trong `Cargo.toml` và `Cargo.lock` (nằm trong `patches/app.patch`), ví dụ `1.5.5-9`. App so số này để biết có bản mới, và mỗi bản RustDesk gốc dùng được tới `-9`.
+1. Tăng số cuối của `version` trong `Cargo.toml` và `Cargo.lock` (nằm trong `patches/app.patch`), ví dụ `1.5.6-1`. App so số này để biết có bản mới. Số cuối chỉ dùng được tới 9, sau `1.5.5-9` là `1.5.6-1`.
 2. Build, rồi chạy **Publish release from a build** với tag là `v` cộng số đó.
 
 Mã giao diện riêng nằm ở `overlay/flutter/lib/desktop/widgets/near`. Font Inter (`overlay/flutter/assets/fonts`) theo giấy phép OFL.
+
+## Máy chủ
+Xem [server/README.md](server/README.md).
 
 ## Giấy phép
 AGPL-3.0, giống RustDesk. Xem LICENSE. Bản quyền gốc: Purslane Tech Pte. Ltd. và những người đóng góp cho RustDesk.

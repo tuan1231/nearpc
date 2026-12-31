@@ -297,6 +297,9 @@ class NearMachinePage extends StatelessWidget {
   final String name;
   final String id;
   final bool online;
+
+  /// Without the server nobody can tell whether the machine is on.
+  final bool serverAnswers;
   final VoidCallback onConnect;
 
   /// Opens the menu of rarely used things under the button at [anchor].
@@ -313,6 +316,7 @@ class NearMachinePage extends StatelessWidget {
     required this.name,
     required this.id,
     required this.online,
+    this.serverAnswers = true,
     required this.onConnect,
     required this.onMore,
     required this.actions,
@@ -320,6 +324,12 @@ class NearMachinePage extends StatelessWidget {
     required this.mode,
     required this.onMode,
   }) : super(key: key);
+
+  String get _state => online
+      ? 'Đang bật'
+      : serverAnswers
+          ? 'Đang tắt'
+          : 'Chưa rõ trạng thái';
 
   Widget _title(String text) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
@@ -356,7 +366,7 @@ class NearMachinePage extends StatelessWidget {
                   NearStatusDot(online ? Near.online : Near.text3),
                   const SizedBox(width: 8),
                   Flexible(
-                    child: Text('${online ? 'Đang bật' : 'Đang tắt'}, ID $id',
+                    child: Text('$_state, ID $id',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Near.style(13, color: Near.text2)),
@@ -391,6 +401,13 @@ class NearMachinePage extends StatelessWidget {
         ],
       );
 
+  Widget _modeCard((String, String, String) m) => _ModeCard(
+        label: m.$2,
+        note: m.$3,
+        selected: m.$1 == mode,
+        onTap: () => onMode(m.$1),
+      );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, box) {
@@ -411,30 +428,30 @@ class NearMachinePage extends StatelessWidget {
                   ]),
                 if (!online) ...[
                   const SizedBox(height: 16),
-                  const NearNotice(
-                      text:
-                          'Máy này đang tắt hoặc chưa mở NearPC. Mở NearPC ở máy đó rồi bấm Kết nối.'),
+                  NearNotice(
+                      text: serverAnswers
+                          ? 'Máy này đang tắt hoặc chưa mở NearPC. Mở NearPC ở máy đó rồi bấm Kết nối.'
+                          : 'Máy chủ không trả lời. Cứ bấm Kết nối, NearPC sẽ thử nối thẳng bằng địa chỉ IP.'),
                 ],
                 const SizedBox(height: 26),
                 _title('Kiểu hình ảnh'),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final (value, label, note) in modes) ...[
-                        if (value != modes.first.$1) const SizedBox(width: 12),
-                        Expanded(
-                          child: _ModeCard(
-                            label: label,
-                            note: note,
-                            selected: value == mode,
-                            onTap: () => onMode(value),
-                          ),
-                        ),
+                if (narrow)
+                  for (final m in modes) ...[
+                    if (m != modes.first) const SizedBox(height: 8),
+                    _modeCard(m),
+                  ]
+                else
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final m in modes) ...[
+                          if (m != modes.first) const SizedBox(width: 12),
+                          Expanded(child: _modeCard(m)),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
                 if (!modes.any((e) => e.$1 == mode))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),

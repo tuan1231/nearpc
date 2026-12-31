@@ -1,0 +1,14 @@
+# Runs the picture scaler of the game mode on the software graphics card of Windows.
+[package]
+name = "gpu"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+hbb_common = { path = "hbb_common" }
+
+[target.'cfg(windows)'.dependencies.winapi]
+version = "0.3"
+features = ["dxgi", "dxgi1_2", "dxgi1_5", "dxgi1_6", "d3d11", "d3dcommon", "winuser", "wingdi", "winerror", "libloaderapi"]
