@@ -12429,6 +12429,43 @@ index 4ac6b99..44c028c 100644
  
    // Fit the window to the monitor's work area.
    Win32Desktop::FitToWorkArea(origin, size);
+diff --git a/libs/base/protos/message.proto b/libs/base/protos/message.proto
+index d937b2a..ce8cb46 100644
+--- a/libs/base/protos/message.proto
++++ b/libs/base/protos/message.proto
+@@ -33,6 +33,8 @@ message VideoFrame {
+     EncodedVideoFrames av1s = 13;
+   }
+   int32 display = 14;
++  // NearPC: the size of the picture in percent of the display, 0 is the full size.
++  uint32 near_scale = 100;
+ }
+ 
+ message DisplayInfo {
+@@ -704,6 +706,10 @@ message OptionMessage {
+   BoolOption disable_camera = 17;
+   BoolOption terminal_persistent = 18;
+   BoolOption show_my_cursor = 19;
++  // NearPC: prefer a high frame rate and a short delay over a sharp picture, and the largest
++  // picture, in percent of the display, that the viewer can decode fast enough.
++  BoolOption near_game = 100;
++  uint32 near_scale = 101;
+ }
+ 
+ message TestDelay {
+@@ -711,6 +717,12 @@ message TestDelay {
+   bool from_client = 2;
+   uint32 last_delay = 3;
+   uint32 target_bitrate = 4;
++  // NearPC: how the last second went at the controlled side. Times are per frame, in
++  // tenths of a millisecond.
++  uint32 near_sent_fps = 100;
++  uint32 near_asked_fps = 101;
++  uint32 near_encode = 102;
++  uint32 near_deliver = 103;
+ }
+ 
+ message PublicKey {
 diff --git a/libs/portable/Cargo.toml b/libs/portable/Cargo.toml
 index 0127e0d..51ab5a9 100644
 --- a/libs/portable/Cargo.toml
@@ -12458,11 +12495,121 @@ index 0c0f00e..0826efc 100644
  
  [target.'cfg(target_os = "macos")'.dependencies]
  block = "0.1"
+diff --git a/libs/scrap/src/bindings/yuv_ffi.h b/libs/scrap/src/bindings/yuv_ffi.h
+index 1ea24ef..53c7b62 100644
+--- a/libs/scrap/src/bindings/yuv_ffi.h
++++ b/libs/scrap/src/bindings/yuv_ffi.h
+@@ -3,4 +3,5 @@
+ #include <libyuv/convert_from.h>
+ #include <libyuv/convert_from_argb.h>
+ #include <libyuv/rotate.h>
+-#include <libyuv/rotate_argb.h>
+\ No newline at end of file
++#include <libyuv/rotate_argb.h>
++#include <libyuv/scale_argb.h>
+\ No newline at end of file
+diff --git a/libs/scrap/src/common/convert.rs b/libs/scrap/src/common/convert.rs
+index 40c17e5..bbefdec 100644
+--- a/libs/scrap/src/common/convert.rs
++++ b/libs/scrap/src/common/convert.rs
+@@ -6,16 +6,80 @@
+ 
+ include!(concat!(env!("OUT_DIR"), "/yuv_ffi.rs"));
+ 
+-#[cfg(not(target_os = "ios"))]
+-use crate::PixelBuffer;
+ use crate::{generate_call_macro, EncodeYuvFormat, TraitPixelBuffer};
+ use hbb_common::{bail, log, ResultType};
+ 
+ generate_call_macro!(call_yuv, false);
+ 
++/// A captured picture made smaller.
++pub struct ScaledBuffer<'a> {
++    data: &'a [u8],
++    pixfmt: crate::Pixfmt,
++    width: usize,
++    height: usize,
++}
++
++impl TraitPixelBuffer for ScaledBuffer<'_> {
++    fn data(&self) -> &[u8] {
++        self.data
++    }
++
++    fn width(&self) -> usize {
++        self.width
++    }
++
++    fn height(&self) -> usize {
++        self.height
++    }
++
++    fn stride(&self) -> Vec<usize> {
++        vec![self.width * 4]
++    }
++
++    fn pixfmt(&self) -> crate::Pixfmt {
++        self.pixfmt
++    }
++}
++
++pub fn scale_down<'a>(
++    captured: &impl TraitPixelBuffer,
++    width: usize,
++    height: usize,
++    buffer: &'a mut Vec<u8>,
++) -> ResultType<ScaledBuffer<'a>> {
++    let pixfmt = captured.pixfmt();
++    let stride = captured.stride().first().copied().unwrap_or_default();
++    if pixfmt.bytes_per_pixel() != 4
++        || stride < captured.width() * 4
++        || captured.data().len() < stride * captured.height()
++        || width == 0
++        || height == 0
++    {
++        bail!("cannot scale {pixfmt:?} with stride {stride}");
++    }
++    buffer.resize(width * height * 4, 0);
++    call_yuv!(ARGBScale(
++        captured.data().as_ptr(),
++        stride as _,
++        captured.width() as _,
++        captured.height() as _,
++        buffer.as_mut_ptr(),
++        (width * 4) as _,
++        width as _,
++        height as _,
++        FilterMode::kFilterBox,
++    ));
++    Ok(ScaledBuffer {
++        data: buffer,
++        pixfmt,
++        width,
++        height,
++    })
++}
++
+ #[cfg(not(target_os = "ios"))]
+ pub fn convert_to_yuv(
+-    captured: &PixelBuffer,
++    captured: &impl TraitPixelBuffer,
+     dst_fmt: EncodeYuvFormat,
+     dst: &mut Vec<u8>,
+     mid_data: &mut Vec<u8>,
+@@ -199,7 +263,7 @@ pub fn convert_to_yuv(
+ }
+ 
+ #[cfg(not(target_os = "ios"))]
+-pub fn convert(captured: &PixelBuffer, pixfmt: crate::Pixfmt, dst: &mut Vec<u8>) -> ResultType<()> {
++pub fn convert(captured: &crate::PixelBuffer, pixfmt: crate::Pixfmt, dst: &mut Vec<u8>) -> ResultType<()> {
+     if captured.pixfmt() == pixfmt {
+         dst.extend_from_slice(captured.data());
+         return Ok(());
 diff --git a/libs/scrap/src/common/dxgi.rs b/libs/scrap/src/common/dxgi.rs
-index eabfc06..023250a 100644
+index eabfc06..64eedc1 100644
 --- a/libs/scrap/src/common/dxgi.rs
 +++ b/libs/scrap/src/common/dxgi.rs
-@@ -65,6 +65,11 @@ impl TraitCapturer for Capturer {
+@@ -65,6 +65,16 @@ impl TraitCapturer for Capturer {
          self.inner.set_gdi()
      }
  
@@ -12471,14 +12618,19 @@ index eabfc06..023250a 100644
 +        self.inner.release_frame().ok();
 +    }
 +
++    #[cfg(feature = "vram")]
++    fn set_picture_size(&mut self, size: Option<(usize, usize)>) -> bool {
++        self.inner.set_picture_size(size)
++    }
++
      #[cfg(feature = "vram")]
      fn device(&self) -> AdapterDevice {
          self.inner.device()
 diff --git a/libs/scrap/src/common/mod.rs b/libs/scrap/src/common/mod.rs
-index 1670020..0dc665d 100644
+index 1670020..1a5a621 100644
 --- a/libs/scrap/src/common/mod.rs
 +++ b/libs/scrap/src/common/mod.rs
-@@ -139,6 +139,11 @@ pub trait TraitCapturer {
+@@ -139,6 +139,18 @@ pub trait TraitCapturer {
      #[cfg(windows)]
      fn set_gdi(&mut self) -> bool;
  
@@ -12487,22 +12639,97 @@ index 1670020..0dc665d 100644
 +    #[cfg(windows)]
 +    fn release_frame(&mut self) {}
 +
++    /// Makes the textures smaller than the display, until it is called with `None`. False when
++    /// that is not possible here.
++    #[cfg(windows)]
++    fn set_picture_size(&mut self, _size: Option<(usize, usize)>) -> bool {
++        false
++    }
++
      #[cfg(feature = "vram")]
      fn device(&self) -> AdapterDevice;
  
+@@ -195,10 +207,16 @@ impl Frame<'_> {
+         yuvfmt: EncodeYuvFormat,
+         yuv: &'a mut Vec<u8>,
+         mid_data: &mut Vec<u8>,
++        scaled_data: &mut Vec<u8>,
+     ) -> ResultType<EncodeInput<'a>> {
+         match self {
+             Frame::PixelBuffer(pixelbuffer) => {
+-                convert_to_yuv(&pixelbuffer, yuvfmt, yuv, mid_data)?;
++                if yuvfmt.w < pixelbuffer.width() && yuvfmt.h < pixelbuffer.height() {
++                    let smaller = scale_down(pixelbuffer, yuvfmt.w, yuvfmt.h, scaled_data)?;
++                    convert_to_yuv(&smaller, yuvfmt, yuv, mid_data)?;
++                } else {
++                    convert_to_yuv(pixelbuffer, yuvfmt, yuv, mid_data)?;
++                }
+                 Ok(EncodeInput::YUV(yuv))
+             }
+             Frame::Texture(texture) => Ok(EncodeInput::Texture(*texture)),
+diff --git a/libs/scrap/src/dxgi/hdr.rs b/libs/scrap/src/dxgi/hdr.rs
+index 0e23ef5..15cabc9 100644
+--- a/libs/scrap/src/dxgi/hdr.rs
++++ b/libs/scrap/src/dxgi/hdr.rs
+@@ -72,7 +72,7 @@ pub fn is_permanent(err: &io::Error) -> bool {
+     err.kind() == io::ErrorKind::Unsupported
+ }
+ 
+-const VS_SRC: &str = "\
++pub(super) const VS_SRC: &str = "\
+ float4 main(uint id : SV_VertexID) : SV_Position {
+     float2 uv = float2((id << 1) & 2, id & 2);
+     return float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+@@ -458,7 +458,7 @@ fn other(msg: impl Into<String>) -> io::Error {
+     io::Error::new(io::ErrorKind::Other, msg.into())
+ }
+ 
+-fn check(hr: HRESULT, what: &str) -> io::Result<()> {
++pub(super) fn check(hr: HRESULT, what: &str) -> io::Result<()> {
+     if hr == S_OK {
+         Ok(())
+     } else {
+@@ -468,7 +468,7 @@ fn check(hr: HRESULT, what: &str) -> io::Result<()> {
+ 
+ // D3DCompile(pSrcData, SrcDataSize, pSourceName, pDefines, pInclude,
+ //            pEntrypoint, pTarget, Flags1, Flags2, ppCode, ppErrorMsgs)
+-type D3DCompileFn = unsafe extern "system" fn(
++pub(super) type D3DCompileFn = unsafe extern "system" fn(
+     LPCVOID,
+     SIZE_T,
+     LPCSTR,
+@@ -486,7 +486,7 @@ static D3D_COMPILE: OnceLock<Result<D3DCompileFn, String>> = OnceLock::new();
+ 
+ // Loaded once per process and kept: the compiler DLL is only needed on HDR
+ // desktops, and an import-time link would make every install depend on it.
+-fn load_d3d_compile() -> io::Result<D3DCompileFn> {
++pub(super) fn load_d3d_compile() -> io::Result<D3DCompileFn> {
+     D3D_COMPILE
+         .get_or_init(|| unsafe { find_d3d_compile() })
+         .clone()
+@@ -506,7 +506,7 @@ unsafe fn find_d3d_compile() -> Result<D3DCompileFn, String> {
+     Ok(mem::transmute::<_, D3DCompileFn>(f))
+ }
+ 
+-unsafe fn compile_shader(
++pub(super) unsafe fn compile_shader(
+     compile: D3DCompileFn,
+     src: &str,
+     target: &[u8],
 diff --git a/libs/scrap/src/dxgi/mod.rs b/libs/scrap/src/dxgi/mod.rs
-index b9afb41..0831171 100644
+index b9afb41..15474ae 100644
 --- a/libs/scrap/src/dxgi/mod.rs
 +++ b/libs/scrap/src/dxgi/mod.rs
-@@ -3,6 +3,7 @@ pub mod gdi;
+@@ -3,6 +3,8 @@ pub mod gdi;
  pub use gdi::CapturerGDI;
  pub mod hdr;
  pub mod mag;
 +mod priority;
++pub mod scale;
  
  use winapi::{
      shared::{
-@@ -58,6 +59,7 @@ pub struct Capturer {
+@@ -58,6 +60,7 @@ pub struct Capturer {
      fastlane: bool,
      surface: ComPtr<IDXGISurface>,
      texture: ComPtr<ID3D11Texture2D>,
@@ -12510,7 +12737,15 @@ index b9afb41..0831171 100644
      width: usize,
      height: usize,
      rotated: Vec<u8>,
-@@ -100,6 +102,7 @@ impl Capturer {
+@@ -69,6 +72,7 @@ pub struct Capturer {
+     rotate: Rotate,
+     frame_state: FrameState,
+     hdr: Option<hdr::HdrToSdr>,
++    scaler: Option<scale::Scaler>,
+ }
+ 
+ impl Capturer {
+@@ -100,6 +104,7 @@ impl Capturer {
                  )
              });
              if res.is_ok() {
@@ -12518,7 +12753,7 @@ index b9afb41..0831171 100644
                  wrap_hresult(unsafe { (*display.adapter.0).GetDesc1(&mut adapter_desc1) })
              } else {
                  res
-@@ -176,6 +179,7 @@ impl Capturer {
+@@ -176,6 +181,7 @@ impl Capturer {
                  && desc.ModeDesc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT,
              surface: ComPtr(ptr::null_mut()),
              texture: ComPtr(ptr::null_mut()),
@@ -12526,7 +12761,42 @@ index b9afb41..0831171 100644
              width: display.width() as usize,
              height: display.height() as usize,
              display,
-@@ -455,21 +459,40 @@ impl Capturer {
+@@ -188,6 +194,7 @@ impl Capturer {
+             rotate,
+             frame_state: FrameState::Idle,
+             hdr: None,
++            scaler: None,
+         })
+     }
+ 
+@@ -437,6 +444,26 @@ impl Capturer {
+         self.output_texture = texture;
+     }
+ 
++    /// Makes the textures of the next frames smaller than the display, see `Scaler`.
++    #[cfg(feature = "vram")]
++    pub fn set_picture_size(&mut self, size: Option<(usize, usize)>) -> bool {
++        self.scaler = None;
++        let Some((width, height)) = size else {
++            return true;
++        };
++        if scale::UNAVAILABLE.load(std::sync::atomic::Ordering::Relaxed)
++            || !matches!(
++                self.display.rotation(),
++                DXGI_MODE_ROTATION_IDENTITY | DXGI_MODE_ROTATION_UNSPECIFIED
++            )
++        {
++            return false;
++        }
++        self.scaler =
++            scale::Scaler::new(self.device.0, self.context.0, width as _, height as _).ok();
++        self.scaler.is_some()
++    }
++
+     /// Probe duplication access without copying or mapping desktop pixels.
+     pub fn probe_frame(&mut self) -> io::Result<()> {
+         const NO_WAIT: UINT = 0;
+@@ -455,21 +482,40 @@ impl Capturer {
          Ok(())
      }
  
@@ -12578,7 +12848,7 @@ index b9afb41..0831171 100644
  
          #[allow(invalid_value)]
          let mut rect = mem::MaybeUninit::uninit().assume_init();
-@@ -605,23 +628,40 @@ impl Capturer {
+@@ -605,23 +651,40 @@ impl Capturer {
          }
      }
  
@@ -12630,7 +12900,7 @@ index b9afb41..0831171 100644
  
              let mut texture: *mut ID3D11Texture2D = ptr::null_mut();
              (*frame.0).QueryInterface(
-@@ -637,6 +677,9 @@ impl Capturer {
+@@ -637,6 +700,9 @@ impl Capturer {
                  let converted = self.tonemap(self.texture.0, &frame_desc)?;
                  (*converted).AddRef();
                  self.texture = ComPtr(converted);
@@ -12640,7 +12910,18 @@ index b9afb41..0831171 100644
              }
  
              let mut final_texture = self.texture.0 as *mut c_void;
-@@ -721,7 +764,7 @@ impl Capturer {
+@@ -717,11 +783,18 @@ impl Capturer {
+                     }
+                 }
+             }
++            if let Some(scaler) = self.scaler.as_mut() {
++                // Restarts capture, which begins without a scaler.
++                let scaled = scaler
++                    .convert(final_texture as *mut _)
++                    .map_err(|err| io::Error::new(io::ErrorKind::ConnectionReset, err));
++                final_texture = scaled? as *mut c_void;
++            }
+             Ok((final_texture, rotation))
          }
      }
  
@@ -13390,6 +13671,18 @@ index 9368589..89abb00 100644
          ("Enable terminal", "Bật Terminal"),
          ("New tab", "Tab mới"),
          ("Keep terminal sessions on disconnect", "Giữ phiên terminal khi ngắt kết nối"),
+diff --git a/src/lib.rs b/src/lib.rs
+index f6e48a1..fe54493 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -51,6 +51,7 @@ pub mod core_main;
+ mod custom_server;
+ mod lang;
+ #[cfg(not(any(target_os = "android", target_os = "ios")))]
++mod near_scale;
+ mod port_forward;
+ mod port_forward_mux;
+ 
 diff --git a/src/platform/windows.rs b/src/platform/windows.rs
 index e378264..a9d8319 100644
 --- a/src/platform/windows.rs
@@ -13454,11 +13747,92 @@ index abb2774..166f446 100644
          {
              Self::start_tcp(server, host).await
          } else {
+diff --git a/src/server/connection.rs b/src/server/connection.rs
+index 40efeed..a1f2979 100644
+--- a/src/server/connection.rs
++++ b/src/server/connection.rs
+@@ -1305,7 +1305,12 @@ impl Connection<'_> {
+                     if conn.last_test_delay.is_none() && !(conn.port_forward_socket.is_some() && conn.authorized) {
+                         conn.last_test_delay = Some(Instant::now());
+                         let mut msg_out = Message::new();
++                        let times = video_service::last_second();
+                         msg_out.set_test_delay(TestDelay{
++                            near_sent_fps: times.sent_fps,
++                            near_asked_fps: times.asked_fps,
++                            near_encode: times.encode,
++                            near_deliver: times.deliver,
+                             last_delay: conn.network_delay,
+                             target_bitrate: video_service::VIDEO_QOS.lock().unwrap().bitrate(),
+                             ..Default::default()
+@@ -2126,6 +2131,7 @@ impl Connection<'_> {
+         }
+         #[cfg(target_os = "windows")]
+         {
++            platform_additions.insert("near_scale".into(), json!(true));
+             platform_additions.insert(
+                 "is_installed".into(),
+                 json!(crate::platform::is_installed()),
+@@ -5204,6 +5210,20 @@ impl Connection<'_> {
+                 .unwrap()
+                 .user_custom_fps(self.inner.id(), o.custom_fps as _);
+         }
++        if let Ok(q) = o.near_game.enum_value() {
++            if q != BoolOption::NotSet {
++                video_service::VIDEO_QOS
++                    .lock()
++                    .unwrap()
++                    .user_game(self.inner.id(), q == BoolOption::Yes);
++            }
++        }
++        if o.near_scale > 0 {
++            video_service::VIDEO_QOS
++                .lock()
++                .unwrap()
++                .user_scale_limit(self.inner.id(), o.near_scale);
++        }
+         if let Some(q) = o.supported_decoding.clone().take() {
+             scrap::codec::Encoder::update(scrap::codec::EncodingUpdate::Update(self.inner.id(), q));
+         }
+@@ -6331,6 +6351,8 @@ impl Connection<'_> {
+             && option.image_quality.enum_value() == Ok(ImageQuality::NotSet)
+             && option.custom_image_quality == 0
+             && option.custom_fps == 0
++            && option.near_scale == 0
++            && Self::is_bool_option_not_set(option.near_game)
+             && Self::is_bool_option_not_set(option.lock_after_session_end)
+             && Self::is_bool_option_not_set(option.show_remote_cursor)
+             && Self::is_bool_option_not_set(option.privacy_mode)
+@@ -6462,6 +6484,10 @@ impl Connection<'_> {
+         if option.custom_fps >= 0 {
+             scoped.custom_fps = option.custom_fps;
+         }
++        if let Ok(value) = option.near_game.enum_value() {
++            scoped.near_game = value.into();
++        }
++        scoped.near_scale = option.near_scale;
+         scoped.supported_decoding = option.supported_decoding.clone();
+         if let Ok(value) = option.disable_audio.enum_value() {
+             scoped.disable_audio = value.into();
+@@ -6492,6 +6518,8 @@ impl Connection<'_> {
+         option.image_quality.enum_value() != Ok(ImageQuality::NotSet)
+             || option.custom_image_quality != 0
+             || option.custom_fps != 0
++            || option.near_scale != 0
++            || !Self::is_bool_option_not_set(option.near_game)
+             || option.supported_decoding.is_some()
+             || !Self::is_bool_option_not_set(option.lock_after_session_end)
+             || !Self::is_bool_option_not_set(option.show_remote_cursor)
 diff --git a/src/server/video_qos.rs b/src/server/video_qos.rs
-index 96ffa63..50d9ffd 100644
+index 96ffa63..3ce88a7 100644
 --- a/src/server/video_qos.rs
 +++ b/src/server/video_qos.rs
-@@ -50,7 +50,7 @@ delay:
+@@ -1,4 +1,5 @@
+ use super::*;
++use crate::near_scale::{self, Ladder};
+ use scrap::codec::{Quality, BR_BALANCED, BR_BEST, BR_SPEED};
+ use std::{
+     collections::VecDeque,
+@@ -50,7 +51,7 @@ delay:
  // Constants
  pub const FPS: u32 = 30;
  pub const MIN_FPS: u32 = 1;
@@ -13467,11 +13841,361 @@ index 96ffa63..50d9ffd 100644
  pub const INIT_FPS: u32 = 15;
  const MIN_AUTO_FPS: u32 = 5;
  
+@@ -99,6 +100,7 @@ impl UserDelay {
+         delay: u32,
+         bitrate_first: bool,
+         braked: bool,
++        hold: bool,
+     ) -> u32 {
+         // A spike stays in the average for several samples; confirm congestion with fresh samples.
+         let delay = delay.saturating_sub(self.rtt_calculator.get_rtt().unwrap_or_default());
+@@ -131,7 +133,8 @@ impl UserDelay {
+             self.samples_since_restore = None;
+         }
+         // The timeout brake already reduced for the probe this reply answers.
+-        if fps >= current_fps || braked {
++        // The delay of a game counts double, so this is a second.
++        if fps >= current_fps || braked || (hold && delay < 2000) {
+             return current_fps;
+         }
+         // An extra second of delay cannot wait for another confirmation.
+@@ -260,6 +263,8 @@ impl UserDelay {
+ // User session data structure
+ #[derive(Default, Debug, Clone)]
+ struct UserData {
++    game: bool,                   // NearPC: frame rate and delay come before sharpness
++    scale_limit: u32, // NearPC: the largest picture this viewer can decode, see near_scale
+     auto_adjust_fps: Option<u32>, // reserve for compatibility
+     custom_fps: Option<u32>,
+     quality: Option<(i64, Quality)>, // (time, quality)
+@@ -296,6 +301,13 @@ pub struct VideoQoS {
+     bitrate_store: u32,
+     adjust_ratio_instant: Instant,
+     abr_config: bool,
++    congested_ratio: f32, // NearPC: what was too much the last time
++    last_reduction: Option<Instant>,
++    network_scale: u32, // NearPC: the picture size the bitrate is enough for, in percent
++    network_scale_instant: Option<Instant>,
++    host_ladder: Ladder,    // NearPC: steps down while encoding is too slow
++    host_slow_seconds: u32, // in a row
++    scaling_failed: bool,
+     first_reply_adjusts_ratio: bool, // false on Linux, where it can create vaapi twice
+     #[cfg(test)]
+     test_now: Option<Instant>,
+@@ -311,6 +323,13 @@ impl Default for VideoQoS {
+             bitrate_store: 0,
+             adjust_ratio_instant: Instant::now(),
+             abr_config: true,
++            congested_ratio: f32::MAX,
++            last_reduction: None,
++            network_scale: 100,
++            network_scale_instant: None,
++            host_ladder: Default::default(),
++            host_slow_seconds: 0,
++            scaling_failed: false,
+             first_reply_adjusts_ratio: !cfg!(target_os = "linux"),
+             #[cfg(test)]
+             test_now: None,
+@@ -451,6 +470,20 @@ impl VideoQoS {
+             user.quality = quality;
+             // update ratio directly
+             self.ratio = self.latest_quality().ratio();
++            self.update_network_scale();
++        }
++    }
++
++    pub fn user_game(&mut self, id: i32, game: bool) {
++        if let Some(user) = self.users.get_mut(&id) {
++            user.game = game;
++        }
++        self.update_network_scale();
++    }
++
++    pub fn user_scale_limit(&mut self, id: i32, percent: u32) {
++        if let Some(user) = self.users.get_mut(&id) {
++            user.scale_limit = percent;
+         }
+     }
+ 
+@@ -465,6 +498,7 @@ impl VideoQoS {
+         // Fewer frames only save bytes with encoders that size frames for a fixed rate;
+         // bitrate-targeted encoders keep the bitrate, so the bitrate has to come down first.
+         let bitrate_first = self.can_reduce_bitrate();
++        let game = self.game();
+ 
+         // For bad network, small fps means quick reaction and high quality
+         let (min_fps, normal_fps) = if target_ratio >= BR_BEST {
+@@ -489,6 +523,13 @@ impl VideoQoS {
+             if !braked {
+                 user.delay.rtt_calculator.update(delay);
+             }
++            // What is hardly noticed on a desktop is already a handicap in a game.
++            let delay = if game {
++                let base = user.delay.rtt_calculator.get_rtt().unwrap_or(delay);
++                delay.saturating_add(delay.saturating_sub(base))
++            } else {
++                delay
++            };
+             user.delay.add_delay(delay);
+             let mut avg_delay = user.delay.avg_delay();
+             avg_delay = avg_delay.max(10);
+@@ -557,9 +598,21 @@ impl VideoQoS {
+                 fps = fps.max(min_fps);
+             }
+             fps = fps.max(MIN_AUTO_FPS.min(user_cap));
++            // As long as fewer bits, and with them a smaller picture, can help, the frame rate
++            // of a game stays. Every further step takes two replies at the last one.
++            let hold = game && bitrate_first;
++            if hold
++                && user
++                    .delay
++                    .replies_after_bitrate_reduction
++                    .unwrap_or_default()
++                    >= 2
++            {
++                user.delay.replies_after_bitrate_reduction = None;
++            }
+             fps = user
+                 .delay
+-                .limit_fps_change(current_fps, fps, delay, bitrate_first, braked);
++                .limit_fps_change(current_fps, fps, delay, bitrate_first, braked, hold);
+             fps = user
+                 .delay
+                 .accelerate_startup(current_fps, fps, user_cap, delay, braked);
+@@ -590,14 +643,31 @@ impl VideoQoS {
+         {
+             self.adjust_ratio(false);
+         }
+-        if reduce_bitrate
+-            && self.since(self.adjust_ratio_instant).as_secs() >= ADJUST_RATIO_INTERVAL as u64
+-        {
++        let interval = if game {
++            1
++        } else {
++            ADJUST_RATIO_INTERVAL as u64
++        };
++        if reduce_bitrate && self.since(self.adjust_ratio_instant).as_secs() >= interval {
+             self.adjust_ratio(false);
+         }
+     }
+ 
+     pub fn user_delay_response_elapsed(&mut self, id: i32, elapsed: u128) {
++        // More than a second of a game is on its way: do not wait for the reply that says so.
++        if elapsed >= 1000 && self.game() && self.can_reduce_bitrate() {
++            let factor = if elapsed < 2000 { 0.6 } else { 0.5 };
++            self.note_reduction();
++            // The replies tell how far down it really has to go.
++            let floor = self.min_ratio().max(self.latest_quality().ratio() * 0.25);
++            self.ratio = (self.ratio * factor).max(floor).min(self.ratio);
++            self.update_network_scale();
++            self.reset_send_counters();
++            self.adjust_ratio_instant = self.now();
++            if elapsed < 3000 {
++                return;
++            }
++        }
+         let Some(user) = self.users.get_mut(&id) else {
+             return;
+         };
+@@ -663,6 +733,72 @@ impl VideoQoS {
+         }
+     }
+ 
++    /// NearPC: one encoder serves every viewer, so all of them have to want this.
++    pub fn game(&self) -> bool {
++        !self.users.is_empty() && self.users.values().all(|u| u.game)
++    }
++
++    /// The size to encode the picture at, in percent of the display.
++    pub fn picture_scale(&self) -> u32 {
++        if !self.game() || self.scaling_failed {
++            return 100;
++        }
++        self.users
++            .values()
++            .map(|u| near_scale::nearest(u.scale_limit))
++            .chain([self.network_scale, self.host_ladder.percent()])
++            .min()
++            .unwrap_or(100)
++    }
++
++    /// Called when the picture cannot be made smaller on this computer.
++    pub fn set_scaling_failed(&mut self) {
++        self.scaling_failed = true;
++    }
++
++    /// The ratio to encode a picture of `scale` with. A smaller picture gets more bits per
++    /// pixel, yet fewer in total.
++    pub fn ratio_at(ratio: f32, scale: u32) -> f32 {
++        (ratio * 100. / scale.clamp(1, 100) as f32).min(BR_MAX)
++    }
++
++    /// Called every second with whether encoding took longer than a frame lasts.
++    pub fn on_encode_time(&mut self, too_slow: bool) {
++        self.host_slow_seconds = if too_slow {
++            self.host_slow_seconds + 1
++        } else {
++            0
++        };
++        if self.game() {
++            self.host_ladder.tick(self.host_slow_seconds >= 3);
++        }
++    }
++
++    /// Below about half of the bitrate that was asked for, a full size picture of a game falls
++    /// apart into blocks, where a smaller one is only softer.
++    fn update_network_scale(&mut self) {
++        let part = self.ratio / self.latest_quality().ratio().max(f32::EPSILON);
++        let (down, up) = match part {
++            _ if part < 0.22 => (50, 50),
++            _ if part < 0.4 => (75, 50),
++            _ if part < 0.45 => (75, 75),
++            _ if part < 0.8 => (100, 75),
++            _ => (100, 100),
++        };
++        let settled = self
++            .network_scale_instant
++            .map_or(true, |at| self.since(at).as_secs() >= 10);
++        let scale = if self.network_scale > down {
++            down
++        } else if self.network_scale < up && settled {
++            up
++        } else {
++            return;
++        };
++        self.network_scale = scale;
++        self.network_scale_instant = Some(self.now());
++    }
++
+     #[inline]
+     fn highest_fps(&self) -> u32 {
+         self.users
+@@ -722,6 +858,17 @@ impl VideoQoS {
+         self.in_vbr_state() && !self.displays.is_empty() && self.ratio > self.min_ratio() * 1.02
+     }
+ 
++    // Several cuts in a row are one congestion, which started at the first of them.
++    fn note_reduction(&mut self) {
++        if self
++            .last_reduction
++            .map_or(true, |at| self.since(at).as_secs() >= 8)
++        {
++            self.congested_ratio = self.ratio;
++        }
++        self.last_reduction = Some(self.now());
++    }
++
+     // Every ratio adjustment starts a new window for the dynamic screen counters.
+     fn reset_send_counters(&mut self) {
+         self.displays.values_mut().for_each(|d| d.send_counter = 0);
+@@ -755,9 +902,17 @@ impl VideoQoS {
+         let current_ratio = self.ratio;
+         let current_bitrate = self.bitrate();
+ 
+-        // Calculate ratio for adding 150kbps bandwidth
++        // Calculate ratio for adding 150kbps bandwidth. In a game bits go within seconds, so
++        // they come back faster too, or the picture would stay soft for minutes. Only close to
++        // the bitrate that was too much the last time it takes its time.
++        let near_the_edge = (0.6..1.2).contains(&(current_ratio / self.congested_ratio));
++        let more = if self.game() && !near_the_edge {
++            900
++        } else {
++            150
++        };
+         let ratio_add_150kbps = if current_bitrate > 0 {
+-            Some((current_bitrate + 150) as f32 * current_ratio / current_bitrate as f32)
++            Some((current_bitrate + more) as f32 * current_ratio / current_bitrate as f32)
+         } else {
+             None
+         };
+@@ -766,6 +921,7 @@ impl VideoQoS {
+         let max = target_ratio * MAX_BR_MULTIPLE;
+ 
+         let mut v = current_ratio;
++        let rush = self.game() && !near_the_edge;
+ 
+         // Three bad replies in a row confirm congestion; with a bitrate-targeted
+         // encoder the bitrate is then the only thing that drains the queue, so it
+@@ -774,7 +930,7 @@ impl VideoQoS {
+             v = current_ratio * factor;
+         } else if max_delay < 50 {
+             if dynamic_screen {
+-                v = current_ratio * 1.15;
++                v = current_ratio * if rush { 1.4 } else { 1.15 };
+             }
+         } else if max_delay < 100 {
+             if dynamic_screen {
+@@ -795,6 +951,7 @@ impl VideoQoS {
+         }
+ 
+         if reduction.is_some() {
++            self.note_reduction();
+             for user in self.users.values_mut() {
+                 if user.delay.needs_bitrate_reduction()
+                     && user.delay.replies_after_bitrate_reduction.is_none()
+@@ -810,6 +967,7 @@ impl VideoQoS {
+             }
+         }
+         self.ratio = v.clamp(min, max);
++        self.update_network_scale();
+         self.reset_send_counters();
+         self.adjust_ratio_instant = self.now();
+     }
+@@ -972,6 +1130,7 @@ mod tests {
+     mod adaptation;
+     mod baseline;
+     mod jitter;
++    mod near_game;
+     mod recovery;
+     mod sim;
+     mod smoke;
+diff --git a/src/server/video_qos/tests/sim.rs b/src/server/video_qos/tests/sim.rs
+index 790f23b..4d809b0 100644
+--- a/src/server/video_qos/tests/sim.rs
++++ b/src/server/video_qos/tests/sim.rs
+@@ -317,6 +317,10 @@ fn percentile_f64(values: &[f64], p: f64) -> f64 {
+ }
+ 
+ pub fn run(sc: &Scenario) -> Report {
++    run_with(sc, false)
++}
++
++pub fn run_with(sc: &Scenario, game: bool) -> Report {
+     let mut network_rng = Rng::new(sc.seed);
+     let mut probe_rng = Rng::new(sc.seed ^ 0x5052_4F42_45);
+     let mut encoder = Encoder {
+@@ -337,6 +341,7 @@ pub fn run(sc: &Scenario) -> Report {
+ 
+     let mut qos = super::smoke::session(sc.limit, sc.quality);
+     qos.abr_config = sc.abr;
++    qos.user_game(1, game);
+     if sc.abr {
+         qos.new_display("sim".to_owned());
+         qos.set_support_changing_quality("sim", true);
+@@ -371,7 +376,10 @@ pub fn run(sc: &Scenario) -> Report {
+         // The video loop reports the bitrate as soon as it applies a new ratio.
+         let fps = qos.fps();
+         let ratio = qos.ratio();
+-        let bitrate_kbps = BASE_KBPS * ratio as f64;
++        // The bits of a smaller picture: fewer pixels, with more bits each.
++        let scale = qos.picture_scale();
++        let area = (scale as f64 / 100.0).powi(2);
++        let bitrate_kbps = BASE_KBPS * VideoQoS::ratio_at(ratio, scale) as f64 * area;
+         qos.store_bitrate(bitrate_kbps as u32);
+         let produce_rate = match sc.content {
+             Content::Video => fps as f64,
 diff --git a/src/server/video_service.rs b/src/server/video_service.rs
-index 5801dd9..c7d0d57 100644
+index 5801dd9..6c90762 100644
 --- a/src/server/video_service.rs
 +++ b/src/server/video_service.rs
-@@ -69,6 +69,8 @@ mod static_refresh;
+@@ -64,11 +64,15 @@ use std::{
+ 
+ pub const OPTION_REFRESH: &'static str = "refresh";
+ 
++mod near_picture;
+ mod static_refresh;
++pub use near_picture::last_second;
+ 
  #[cfg(windows)]
  const DXGI_RECOVERY_LIMIT: usize = 3;
  #[cfg(windows)]
@@ -13480,7 +14204,16 @@ index 5801dd9..c7d0d57 100644
  const DXGI_RECOVERY_WINDOW: Duration = Duration::from_secs(10);
  #[cfg(windows)]
  const DXGI_RECOVERY_FRAME_GRACE: Duration = Duration::from_secs(2);
-@@ -717,6 +719,8 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -658,7 +662,7 @@ fn run(vs: VideoService) -> ResultType<()> {
+     );
+     let client_record = video_qos.record();
+     drop(video_qos);
+-    let (mut encoder, encoder_cfg, codec_format, use_i444, recorder) = match setup_encoder(
++    let (mut encoder, mut encoder_cfg, codec_format, use_i444, recorder) = match setup_encoder(
+         &c,
+         sp.name(),
+         quality,
+@@ -717,6 +721,8 @@ fn run(vs: VideoService) -> ResultType<()> {
      let mut frame_controller = VideoFrameController::new(display_idx);
  
      let start = time::Instant::now();
@@ -13489,7 +14222,80 @@ index 5801dd9..c7d0d57 100644
      let mut last_check_displays = time::Instant::now();
      #[cfg(windows)]
      let mut try_gdi = 1;
-@@ -819,8 +823,10 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -729,14 +735,14 @@ fn run(vs: VideoService) -> ResultType<()> {
+     let mut would_block_count = 0u32;
+     let mut yuv = Vec::new();
+     let mut mid_data = Vec::new();
++    let mut scaled_data = Vec::new();
+     let mut repeat_encode_counter = 0;
+     let repeat_encode_max = 10;
+     let mut encode_fail_counter = 0;
+     let mut first_frame = true;
+     // Set once the encoder emits its first packet; until then it may legitimately return nothing.
+     let mut encoder_warmed_up = false;
+-    let capture_width = c.width;
+-    let capture_height = c.height;
++    let mut picture = near_picture::Picture::new(&c, 100);
+     let mut static_refresh = static_refresh::StaticRefresh::new(
+         vs.source,
+         codec_format,
+@@ -744,8 +750,8 @@ fn run(vs: VideoService) -> ResultType<()> {
+         &sp,
+         &recorder,
+         display_idx,
+-        capture_width,
+-        capture_height,
++        picture.width,
++        picture.height,
+     );
+     let (mut second_instant, mut send_counter) = (Instant::now(), 0);
+ 
+@@ -761,6 +767,44 @@ fn run(vs: VideoService) -> ResultType<()> {
+             &mut second_instant,
+             &sp.name(),
+         )?;
++        if let Some(percent) = near_picture::wanted(vs.source, &picture) {
++            let new_picture = near_picture::Picture::new(&c, percent);
++            match near_picture::resize(
++                &mut c,
++                sp.name(),
++                quality,
++                client_record || record_incoming,
++                last_portable_service_running,
++                vs.source,
++                use_i444,
++                &new_picture,
++            ) {
++                Ok(resized) => (encoder, encoder_cfg) = resized,
++                Err(err) => {
++                    log::error!("Failed to resize the picture to {percent}%: {err:?}");
++                    VIDEO_QOS.lock().unwrap().set_scaling_failed();
++                    bail!("SWITCH");
++                }
++            }
++            picture = new_picture;
++            VIDEO_QOS.lock().unwrap().store_bitrate(encoder.bitrate());
++            // What is kept of the last frame has the old size.
++            yuv.clear();
++            repeat_encode_counter = 0;
++            encode_fail_counter = 0;
++            first_frame = true;
++            encoder_warmed_up = false;
++            static_refresh = static_refresh::StaticRefresh::new(
++                vs.source,
++                codec_format,
++                &encoder_cfg,
++                &sp,
++                &recorder,
++                display_idx,
++                picture.width,
++                picture.height,
++            );
++        }
+         // On macOS, a refresh here would destroy a hardware encoder that has been fed a frame but
+         // not yet produced its first packet, restarting the warm-up forever. Defer until it has;
+         // one that never does is still switched away from by max_fail_times in handle_one_frame.
+@@ -819,8 +863,10 @@ fn run(vs: VideoService) -> ResultType<()> {
  
          let time = now - start;
          let ms = (time.as_secs() * 1000 + time.subsec_millis() as u64) as i64;
@@ -13500,15 +14306,30 @@ index 5801dd9..c7d0d57 100644
                  repeat_encode_counter = 0;
                  if frame.valid() {
                      let screenshot_key = (vs.source, display_idx);
-@@ -886,6 +892,7 @@ fn run(vs: VideoService) -> ResultType<()> {
-                         capture_height,
+@@ -870,7 +916,7 @@ fn run(vs: VideoService) -> ResultType<()> {
+                         }
+                     }
+ 
+-                    let frame = frame.to(encoder.yuvfmt(), &mut yuv, &mut mid_data)?;
++                    let frame = frame.to(encoder.yuvfmt(), &mut yuv, &mut mid_data, &mut scaled_data)?;
+                     static_refresh.on_frame(&frame);
+                     let result = handle_one_frame(
+                         display_idx,
+@@ -882,10 +928,11 @@ fn run(vs: VideoService) -> ResultType<()> {
+                         &mut encode_fail_counter,
+                         &mut first_frame,
+                         &mut encoder_warmed_up,
+-                        capture_width,
+-                        capture_height,
++                        picture.width,
++                        picture.height,
                      )?;
                      static_refresh.on_frame_encoded(&result);
 +                    encoded_at = Some((captured_at, Instant::now()));
                      frame_controller.set_send(now, result.send_conn_ids);
                      send_counter += 1;
                  }
-@@ -910,7 +917,9 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -910,7 +957,9 @@ fn run(vs: VideoService) -> ResultType<()> {
                      .unwrap_or(true)
                  {
                      if try_gdi > 0 && !c.is_gdi() {
@@ -13519,7 +14340,18 @@ index 5801dd9..c7d0d57 100644
                              c.set_gdi();
                              try_gdi = 0;
                              log::info!("No image, fall back to gdi");
-@@ -1010,6 +1019,10 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -948,8 +997,8 @@ fn run(vs: VideoService) -> ResultType<()> {
+                             &mut encode_fail_counter,
+                             &mut first_frame,
+                             &mut encoder_warmed_up,
+-                            capture_width,
+-                            capture_height,
++                            picture.width,
++                            picture.height,
+                         )?
+                         .send_conn_ids;
+                         static_refresh.on_encoded(!send_conn_ids.is_empty());
+@@ -1010,6 +1059,10 @@ fn run(vs: VideoService) -> ResultType<()> {
              }
          }
  
@@ -13530,7 +14362,7 @@ index 5801dd9..c7d0d57 100644
          let mut fetched_conn_ids = HashSet::new();
          let timeout_millis = 3_000u64;
          let wait_begin = Instant::now();
-@@ -1024,18 +1037,99 @@ fn run(vs: VideoService) -> ResultType<()> {
+@@ -1024,18 +1077,109 @@ fn run(vs: VideoService) -> ResultType<()> {
              }
          }
          DISPLAY_CONN_IDS.lock().unwrap().remove(&display_idx);
@@ -13553,6 +14385,7 @@ index 5801dd9..c7d0d57 100644
  
 +/// Where the time of a frame goes, logged every ten seconds of motion.
 +struct FrameTimes {
++    second: near_picture::SecondMeter,
 +    since: Instant,
 +    frames: u32,
 +    capture: Duration,
@@ -13563,6 +14396,7 @@ index 5801dd9..c7d0d57 100644
 +impl FrameTimes {
 +    fn new(since: Instant) -> Self {
 +        Self {
++            second: near_picture::SecondMeter::new(since),
 +            since,
 +            frames: 0,
 +            capture: Duration::ZERO,
@@ -13583,6 +14417,14 @@ index 5801dd9..c7d0d57 100644
 +        self.capture += captured.saturating_duration_since(begin);
 +        self.encode += encoded.saturating_duration_since(captured);
 +        self.deliver += delivered.saturating_duration_since(encoded);
++        if let Some(times) = self.second.add(
++            encoded.saturating_duration_since(captured),
++            delivered.saturating_duration_since(encoded),
++            delivered,
++            spf,
++        ) {
++            near_picture::report(times);
++        }
 +        let secs = delivered.saturating_duration_since(self.since).as_secs_f32();
 +        if secs < 10. {
 +            return;
@@ -13632,6 +14474,82 @@ index 5801dd9..c7d0d57 100644
  struct Raii {
      display_idx: usize,
      name: String,
+@@ -1091,6 +1235,7 @@ fn setup_encoder(
+         client_record || record_incoming,
+         last_portable_service_running,
+         source,
++        (c.width, c.height),
+     );
+     Encoder::set_fallback(&encoder_cfg);
+     let codec_format = Encoder::negotiated_codec();
+@@ -1107,6 +1252,7 @@ fn get_encoder_config(
+     record: bool,
+     _portable_service: bool,
+     _source: VideoSource,
++    (width, height): (usize, usize),
+ ) -> EncoderCfg {
+     #[cfg(all(windows, feature = "vram"))]
+     if _portable_service || c.is_gdi() || _source == VideoSource::Camera {
+@@ -1124,8 +1270,8 @@ fn get_encoder_config(
+             if let Some(feature) = VRamEncoder::try_get(&c.device(), negotiated_codec) {
+                 return EncoderCfg::VRAM(VRamEncoderConfig {
+                     device: c.device(),
+-                    width: c.width,
+-                    height: c.height,
++                    width,
++                    height,
+                     quality,
+                     feature,
+                     keyframe_interval,
+@@ -1136,23 +1282,23 @@ fn get_encoder_config(
+                 return EncoderCfg::HWRAM(HwRamEncoderConfig {
+                     name: hw.name,
+                     mc_name: hw.mc_name,
+-                    width: c.width,
+-                    height: c.height,
++                    width,
++                    height,
+                     quality,
+                     keyframe_interval,
+                 });
+             }
+             EncoderCfg::VPX(VpxEncoderConfig {
+-                width: c.width as _,
+-                height: c.height as _,
++                width: width as _,
++                height: height as _,
+                 quality,
+                 codec: VpxVideoCodecId::VP9,
+                 keyframe_interval,
+             })
+         }
+         format @ (CodecFormat::VP8 | CodecFormat::VP9) => EncoderCfg::VPX(VpxEncoderConfig {
+-            width: c.width as _,
+-            height: c.height as _,
++            width: width as _,
++            height: height as _,
+             quality,
+             codec: if format == CodecFormat::VP8 {
+                 VpxVideoCodecId::VP8
+@@ -1162,14 +1308,14 @@ fn get_encoder_config(
+             keyframe_interval,
+         }),
+         CodecFormat::AV1 => EncoderCfg::AOM(AomEncoderConfig {
+-            width: c.width as _,
+-            height: c.height as _,
++            width: width as _,
++            height: height as _,
+             quality,
+             keyframe_interval,
+         }),
+         _ => EncoderCfg::VPX(VpxEncoderConfig {
+-            width: c.width as _,
+-            height: c.height as _,
++            width: width as _,
++            height: height as _,
+             quality,
+             codec: VpxVideoCodecId::VP9,
+             keyframe_interval,
 diff --git a/src/ui_session_interface.rs b/src/ui_session_interface.rs
 index d9146f2..b5def01 100644
 --- a/src/ui_session_interface.rs
