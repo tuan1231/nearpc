@@ -391,6 +391,13 @@ class NearMachinePage extends StatelessWidget {
         ],
       );
 
+  Widget _modeCard((String, String, String) m) => _ModeCard(
+        label: m.$2,
+        note: m.$3,
+        selected: m.$1 == mode,
+        onTap: () => onMode(m.$1),
+      );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, box) {
@@ -417,24 +424,23 @@ class NearMachinePage extends StatelessWidget {
                 ],
                 const SizedBox(height: 26),
                 _title('Kiểu hình ảnh'),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final (value, label, note) in modes) ...[
-                        if (value != modes.first.$1) const SizedBox(width: 12),
-                        Expanded(
-                          child: _ModeCard(
-                            label: label,
-                            note: note,
-                            selected: value == mode,
-                            onTap: () => onMode(value),
-                          ),
-                        ),
+                if (narrow)
+                  for (final m in modes) ...[
+                    if (m != modes.first) const SizedBox(height: 8),
+                    _modeCard(m),
+                  ]
+                else
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final m in modes) ...[
+                          if (m != modes.first) const SizedBox(width: 12),
+                          Expanded(child: _modeCard(m)),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
                 if (!modes.any((e) => e.$1 == mode))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),

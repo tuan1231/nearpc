@@ -12233,10 +12233,40 @@ index fb0d12a..b84dd9f 100644
    @override
    ThemeExtension<TabbarTheme> copyWith({
 diff --git a/flutter/lib/models/model.dart b/flutter/lib/models/model.dart
-index f20127f..a30db7c 100644
+index f20127f..758d4d4 100644
 --- a/flutter/lib/models/model.dart
 +++ b/flutter/lib/models/model.dart
-@@ -3909,6 +3909,20 @@ class QualityMonitorData {
+@@ -43,6 +43,7 @@ import '../utils/image.dart' as img;
+ import '../common/widgets/dialog.dart';
+ import 'input_model.dart';
+ import 'platform_model.dart';
++import 'package:flutter_hbb/desktop/widgets/near/near_meter.dart';
+ import 'package:flutter_hbb/utils/scale.dart';
+ 
+ import 'package:flutter_hbb/generated_bridge.dart'
+@@ -1991,13 +1992,19 @@ class ImageModel with ChangeNotifier {
+   decodeAndUpdate(int display, Uint8List rgba) async {
+     final pid = parent.target?.id;
+     final rect = parent.target?.ffiModel.pi.getDisplayRect(display);
++    final width = rect?.width.toInt() ?? 0;
++    final height = rect?.height.toInt() ?? 0;
++    // In the game mode the picture may be smaller than the display.
++    final (w, h) = nearPictureSize(rgba.length, width, height);
+     final image = await img.decodeImageFromPixels(
+       rgba,
+-      rect?.width.toInt() ?? 0,
+-      rect?.height.toInt() ?? 0,
++      w,
++      h,
+       isWeb | isWindows | isLinux
+           ? ui.PixelFormat.rgba8888
+           : ui.PixelFormat.bgra8888,
++      targetWidth: w == width ? null : width,
++      targetHeight: h == height ? null : height,
+     );
+     if (parent.target?.id != pid) {
+       image?.dispose();
+@@ -3909,6 +3916,24 @@ class QualityMonitorData {
    String? targetBitrate;
    String? codecFormat;
    String? chroma;
@@ -12245,19 +12275,31 @@ index f20127f..a30db7c 100644
 +  String? queueMs;
 +  String? decodeMs;
 +
-+  /// Everything measured here: the way to the other machine and back, the wait
-+  /// and the decoder. What the other machine and the screen add is not known.
++  /// What src/near_meter.rs and the other machine measure, by name.
++  final near = <String, int>{};
++
++  /// Everything measured: the encoder of the other machine, the way there and
++  /// back, the wait and the decoder. What the two screens add is not known.
 +  int? get lagMs {
 +    final network = int.tryParse(delay ?? '');
 +    if (network == null) return null;
 +    return network +
 +        (int.tryParse(queueMs ?? '') ?? 0) +
-+        (int.tryParse(decodeMs ?? '') ?? 0);
++        (int.tryParse(decodeMs ?? '') ?? 0) +
++        (near['encode'] ?? 0) ~/ 10;
 +  }
  }
  
  class QualityMonitorModel with ChangeNotifier {
-@@ -3983,6 +3997,12 @@ class QualityMonitorModel with ChangeNotifier {
+@@ -3917,6 +3942,7 @@ class QualityMonitorModel with ChangeNotifier {
+   QualityMonitorModel(this.parent);
+   var _show = false;
+   final _data = QualityMonitorData();
++  final log = NearLog();
+ 
+   bool get show => _show;
+   QualityMonitorData get data => _data;
+@@ -3983,6 +4009,25 @@ class QualityMonitorModel with ChangeNotifier {
        if (evt.containsKey('chroma') && (evt['chroma'] as String).isNotEmpty) {
          _data.chroma = evt['chroma'];
        }
@@ -12266,6 +12308,19 @@ index f20127f..a30db7c 100644
 +      }
 +      if ((evt['decode_ms'] ?? '').isNotEmpty) {
 +        _data.decodeMs = evt['decode_ms'];
++      }
++      final near = jsonDecode(evt['near'] ?? '{}') as Map<String, dynamic>;
++      _data.near.addAll(near.cast<String, int>());
++      if (near.containsKey('decode')) {
++        final speed = (evt['speed'] as String).replaceAll('kB/s', '');
++        log.add(NearSample.of(DateTime.now(), _data.near,
++            fps: (_data.fps ?? '')
++                .split(' ')
++                .map((v) => int.tryParse(v) ?? 0)
++                .reduce((a, b) => a > b ? a : b),
++            network: double.tryParse(_data.delay ?? '') ?? 0,
++            queue: double.tryParse(_data.queueMs ?? '') ?? 0,
++            mbps: (double.tryParse(speed) ?? 0) * 8 / 1024));
 +      }
        notifyListeners();
      } catch (e) {
@@ -12931,7 +12986,7 @@ index b9afb41..15474ae 100644
              return Ok(());
          }
 diff --git a/src/client.rs b/src/client.rs
-index 833cc57..72e44f2 100644
+index 833cc57..a32be98 100644
 --- a/src/client.rs
 +++ b/src/client.rs
 @@ -112,6 +112,8 @@ pub const SEC30: Duration = Duration::from_secs(30);
@@ -12943,7 +12998,46 @@ index 833cc57..72e44f2 100644
  const MAX_DECODE_FAIL_COUNTER: usize = 3;
  
  pub const LOGIN_MSG_PASSWORD_EMPTY: &str = "Empty Password";
-@@ -3408,15 +3410,19 @@ impl LoginConfigHandler {
+@@ -2649,6 +2651,10 @@ mod audio_format_tests {
+     }
+ }
+ 
++/// The peer option that holds the picture mode of NearPC, and the mode for games.
++pub const MODE_OPTION: &str = "nearpc-mode";
++pub const GAME_MODE: &str = "game";
++
+ /// Video handler for the [`Client`].
+ pub struct VideoHandler {
+     decoder: Decoder,
+@@ -2659,6 +2665,7 @@ pub struct VideoHandler {
+     _display: usize, // useful for debug
+     fail_counter: usize,
+     first_frame: bool,
++    near_scale: u32,
+ }
+ 
+ impl VideoHandler {
+@@ -2691,6 +2698,7 @@ impl VideoHandler {
+             _display,
+             fail_counter: 0,
+             first_frame: true,
++            near_scale: 0,
+         }
+     }
+ 
+@@ -2705,7 +2713,11 @@ impl VideoHandler {
+         let format = CodecFormat::from(&vf);
+         if format != self.decoder.format() {
+             self.reset(Some(format));
++        } else if vf.near_scale != self.near_scale && !self.first_frame {
++            // A picture of another size comes from a new encoder.
++            self.reset(None);
+         }
++        self.near_scale = vf.near_scale;
+         match &vf.union {
+             Some(frame) => {
+                 let res = self.decoder.handle_video_frame(
+@@ -3408,14 +3420,21 @@ impl LoginConfigHandler {
                  quality
              };
              msg.custom_image_quality = quality << 8;
@@ -12955,7 +13049,6 @@ index 833cc57..72e44f2 100644
 -                }
 -                msg.custom_fps = custom_fps;
 -                *self.custom_fps.lock().unwrap() = Some(custom_fps as _);
--            }
 +        }
 +        // The frame rate applies to every quality preset, not only to "custom".
 +        #[cfg(feature = "flutter")]
@@ -12969,61 +13062,102 @@ index 833cc57..72e44f2 100644
 +                .unwrap_or(DEFAULT_CUSTOM_FPS);
 +            msg.custom_fps = custom_fps as _;
 +            *self.custom_fps.lock().unwrap() = Some(custom_fps);
++            if self.get_option(MODE_OPTION) == GAME_MODE {
++                msg.near_game = BoolOption::Yes.into();
+             }
          }
          let view_only = self.get_toggle_option("view-only");
-         if view_only {
+@@ -4071,6 +4090,7 @@ pub fn start_video_thread<F, T>(
+                             let format_changed = handler.decoder.format() != format;
+                             match handler.handle_frame(vf, &mut pixelbuffer, &mut tmp_chroma) {
+                                 Ok(true) => {
++                                    let decoded = start.elapsed();
+                                     video_callback(
+                                         display,
+                                         &mut handler.rgb,
+@@ -4078,6 +4098,12 @@ pub fn start_video_thread<F, T>(
+                                         pixelbuffer,
+                                     );
+ 
++                                    crate::near_meter::shown(
++                                        decoded,
++                                        start.elapsed().saturating_sub(decoded),
++                                        !pixelbuffer,
++                                    );
++
+                                     // chroma
+                                     if tmp_chroma.is_some() && last_chroma != tmp_chroma {
+                                         last_chroma = tmp_chroma;
 diff --git a/src/client/helper.rs b/src/client/helper.rs
-index c4649a9..099c592 100644
+index c4649a9..68ea706 100644
 --- a/src/client/helper.rs
 +++ b/src/client/helper.rs
-@@ -11,6 +11,9 @@ pub struct QualityStatus {
+@@ -11,6 +11,11 @@ pub struct QualityStatus {
      pub target_bitrate: Option<i32>,
      pub codec_format: Option<CodecFormat>,
      pub chroma: Option<String>,
 +    /// How long a frame waits for the decoder, and how long the decoder takes, in ms.
 +    pub queue_ms: Option<u32>,
 +    pub decode_ms: Option<u32>,
++    /// What NearPC measures on both sides, by name, see `near_meter`.
++    pub near: Vec<(&'static str, u32)>,
  }
  
  #[inline]
 diff --git a/src/client/io_loop.rs b/src/client/io_loop.rs
-index f0f5d1a..2338803 100644
+index f0f5d1a..326f9dc 100644
 --- a/src/client/io_loop.rs
 +++ b/src/client/io_loop.rs
-@@ -102,6 +102,7 @@ pub struct Remote<T: InvokeUiSession> {
+@@ -102,6 +102,9 @@ pub struct Remote<T: InvokeUiSession> {
      peer_info: ParsedPeerInfo,
      video_threads: HashMap<usize, VideoThread>,
      last_auto_fps: Option<usize>,
 +    fps_limiter: FpsLimiter,
++    game_picture: GamePicture,
++    picture_percent: u32,
      chroma: Arc<RwLock<Option<Chroma>>>,
      last_record_state: bool,
      sent_close_reason: bool,
-@@ -157,6 +158,7 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -116,6 +119,7 @@ struct ParsedPeerInfo {
+     idd_impl: String,
+     support_view_camera: bool,
+     support_terminal: bool,
++    near_scale: bool,
+ }
+ 
+ impl ParsedPeerInfo {
+@@ -157,6 +161,9 @@ impl<T: InvokeUiSession> Remote<T> {
              peer_info: Default::default(),
              video_threads: Default::default(),
              last_auto_fps: None,
 +            fps_limiter: Default::default(),
++            game_picture: Default::default(),
++            picture_percent: 100,
              chroma: Default::default(),
              last_record_state: false,
              sent_close_reason: false,
-@@ -410,6 +412,7 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -410,6 +417,10 @@ impl<T: InvokeUiSession> Remote<T> {
                              self.video_threads.iter().for_each(|(_, v)| {
                                  *v.frame_count.write().unwrap() = 0;
                              });
 +                            let (queue_ms, decode_ms) = self.decode_lag().unzip();
++                            let mut near = crate::near_meter::take();
++                            near.push(("picture", self.picture_percent));
++                            near.push(("limit_fps", self.fps_limiter.fps as _));
                              self.fps_control(direct, fps.clone(), &mut peer).await;
                              let chroma = self.chroma.read().unwrap().clone();
                              let chroma = match chroma {
-@@ -428,6 +431,8 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -428,6 +439,9 @@ impl<T: InvokeUiSession> Remote<T> {
                                  fps,
                                  chroma,
                                  codec_format,
 +                                queue_ms,
 +                                decode_ms,
++                                near,
                                  ..Default::default()
                              });
                          }
-@@ -1602,6 +1607,19 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -1602,6 +1616,19 @@ impl<T: InvokeUiSession> Remote<T> {
          }
      }
  
@@ -13043,7 +13177,7 @@ index f0f5d1a..2338803 100644
      // Currently, this function only considers decoding speed and queue length, not network delay.
      // The controlled end can consider auto fps as the maximum decoding fps.
      #[inline]
-@@ -1619,11 +1637,17 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -1619,11 +1646,17 @@ impl<T: InvokeUiSession> Remote<T> {
                  v.fps_control.inactive_counter = 0;
              }
          });
@@ -13064,7 +13198,7 @@ index f0f5d1a..2338803 100644
          }
          let inactive_threshold = 15;
          let max_queue_len = self
-@@ -1642,65 +1666,42 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -1642,65 +1675,61 @@ impl<T: InvokeUiSession> Remote<T> {
          let Some(min_decode_fps) = min_decode_fps else {
              return;
          };
@@ -13126,7 +13260,6 @@ index f0f5d1a..2338803 100644
 -                allow_err!(peer.send(&msg).await);
 -                log::info!("Set fps to {}", auto_fps);
 -                self.last_auto_fps = Some(auto_fps);
--            }
 +        let displays: Vec<usize> = self
 +            .video_threads
 +            .iter()
@@ -13140,7 +13273,7 @@ index f0f5d1a..2338803 100644
 +            .map(|v| (*v).max(0) as usize)
 +            .max()
 +            .unwrap_or_default();
-+        let auto_fps = self.fps_limiter.next(FpsSample {
++        let mut auto_fps = self.fps_limiter.next(FpsSample {
 +            cap: custom_fps,
 +            decode_fps: min_decode_fps,
 +            real_fps,
@@ -13149,6 +13282,25 @@ index f0f5d1a..2338803 100644
 +            direct,
 +            restarted: self.last_auto_fps.is_none(),
 +        });
++        let game = self.peer_info.near_scale
++            && self.handler.lc.read().unwrap().get_option(client::MODE_OPTION) == client::GAME_MODE;
++        if let Some((percent, smaller)) = self
++            .game_picture
++            .next(game, &self.fps_limiter, custom_fps, real_fps)
++        {
++            if smaller {
++                auto_fps = self.fps_limiter.go_on_smaller(custom_fps);
+             }
++            let mut misc = Misc::new();
++            misc.set_option(OptionMessage {
++                near_scale: percent,
++                ..Default::default()
++            });
++            let mut msg = Message::new();
++            msg.set_misc(misc);
++            allow_err!(peer.send(&msg).await);
++            log::info!("Ask for a picture of {percent}%, decoder {min_decode_fps} fps");
++        }
 +        if Some(auto_fps) != self.last_auto_fps {
 +            let mut misc = Misc::new();
 +            misc.set_option(OptionMessage {
@@ -13166,7 +13318,17 @@ index f0f5d1a..2338803 100644
          }
          // send refresh
          for (display, thread) in self.video_threads.iter_mut() {
-@@ -1786,6 +1787,9 @@ impl<T: InvokeUiSession> Remote<T> {
+@@ -1770,7 +1799,9 @@ impl<T: InvokeUiSession> Remote<T> {
+                         self.send_toggle_virtual_display_msg(peer).await;
+                         self.send_toggle_privacy_mode_msg(peer).await;
+                     }
++                    crate::near_meter::arrived(std::time::Instant::now());
+                     self.video_format = CodecFormat::from(&vf);
++                    self.picture_percent = if vf.near_scale == 0 { 100 } else { vf.near_scale };
+ 
+                     let display = vf.display as usize;
+                     if !self.video_threads.contains_key(&display) {
+@@ -1786,6 +1817,9 @@ impl<T: InvokeUiSession> Remote<T> {
                              .ok();
                      } else {
                          let video_queue = thread.video_queue.read().unwrap();
@@ -13176,7 +13338,18 @@ index f0f5d1a..2338803 100644
                          if video_queue.force_push(vf).is_some() {
                              drop(video_queue);
                              self.handler.refresh_video(display as _);
-@@ -3277,8 +3281,107 @@ impl RemoveJob {
+@@ -2701,6 +2735,10 @@ impl<T: InvokeUiSession> Remote<T> {
+                 .flatten()
+                 .unwrap_or_default()
+                 .to_string();
++            self.peer_info.near_scale = platform_additions
++                .get("near_scale")
++                .and_then(|v| v.as_bool())
++                .unwrap_or(false);
+             self.peer_info.support_view_camera = platform_additions
+                 .get("support_view_camera")
+                 .map(|v| v.as_bool())
+@@ -3277,8 +3315,175 @@ impl RemoveJob {
  struct FpsControl {
      refresh_times: usize,
      last_refresh_instant: Option<Instant>,
@@ -13210,6 +13383,8 @@ index f0f5d1a..2338803 100644
 +    failures: u8,   // backlogs in a row, each doubles the wait
 +    steady: u8,     // seconds without a backlog
 +    settled: usize, // the rate before the last climb, 0 if the last second was no climb
++    overloaded: bool, // the last second had a backlog
++    fine: usize,      // the last rate without one
 +}
 +
 +impl FpsLimiter {
@@ -13230,6 +13405,7 @@ index f0f5d1a..2338803 100644
 +            return self.fps;
 +        }
 +        self.fps = self.fps.min(s.cap);
++        self.overloaded = false;
 +        // Frames arrive in bunches, so a few of them waiting is not a backlog: allow 50 ms. A
 +        // network that stalls for a moment delivers a bigger bunch, but then some frame of that
 +        // second still found nothing ahead of it. That is no reason to slow the decoder down.
@@ -13244,6 +13420,7 @@ index f0f5d1a..2338803 100644
 +            return self.fps;
 +        }
 +        if bunch {
++            self.overloaded = true;
 +            self.steady = 0;
 +            self.failures = (self.failures + 1).min(5);
 +            self.hold = 2 << self.failures; // 4 to 64 seconds
@@ -13261,6 +13438,7 @@ index f0f5d1a..2338803 100644
 +            self.fps = self.fps.max(Self::MIN.min(s.cap));
 +            return self.fps;
 +        }
++        self.fine = self.fps;
 +        self.steady = self.steady.saturating_add(1);
 +        if self.steady >= 60 {
 +            self.failures = 0;
@@ -13282,16 +13460,79 @@ index f0f5d1a..2338803 100644
 +        }
 +        self.fps
 +    }
++
++    /// The picture gets smaller from now on, by a third or more of its pixels, so what this rate
++    /// led to does not count any more.
++    fn go_on_smaller(&mut self, cap: usize) -> usize {
++        let fps = (self.fine.max(self.fps) * 3 / 2).min(cap);
++        *self = Self {
++            fps,
++            hold: 2,
++            ..Default::default()
++        };
++        fps
++    }
++}
++
++/// Asks for a smaller picture in the game mode, instead of fewer frames, when decoding falls
++/// behind.
++#[derive(Debug, Default)]
++struct GamePicture {
++    ladder: crate::near_scale::Ladder,
++    seconds: u32,
++    early: u32, // backlogs in the first seconds
++    short: u32, // seconds in a row with less than the frame rate the user set
++}
++
++impl GamePicture {
++    // A GPU that has just woken up from its idle clock is slow, once.
++    const START: u32 = 10;
++    // Long enough to climb to the full rate from half of it.
++    const SHORT: u32 = 8;
++
++    /// Called once a second. The size to ask for if it changes, and whether it gets smaller.
++    fn next(
++        &mut self,
++        game: bool,
++        limiter: &FpsLimiter,
++        cap: usize,
++        real_fps: usize,
++    ) -> Option<(u32, bool)> {
++        let mut overloaded = limiter.overloaded;
++        let before = self.ladder.percent();
++        if !game {
++            *self = Default::default();
++            return (before != 100).then_some((100, false));
++        }
++        self.seconds = self.seconds.saturating_add(1);
++        if overloaded && self.seconds <= Self::START {
++            self.early += 1;
++            overloaded = self.early >= 2;
++        }
++        // Without a backlog the rate can still be stuck just below what the user wants. When the
++        // peer has nothing to send it says nothing.
++        if limiter.fps * 20 >= cap * 19 {
++            self.short = 0;
++        } else if real_fps * 10 >= limiter.fps * 8 {
++            self.short += 1;
++        }
++        if self.short >= Self::SHORT {
++            self.short = 0;
++            overloaded = true;
++        }
++        let percent = self.ladder.tick(overloaded);
++        (percent != before).then_some((percent, percent < before))
++    }
  }
  
  struct VideoThread {
-@@ -3404,6 +3507,141 @@ mod tests {
+@@ -3404,6 +3609,213 @@ mod tests {
      }
  }
  
 +#[cfg(test)]
 +mod fps_limiter_tests {
-+    use super::{FpsLimiter, FpsSample};
++    use super::{FpsLimiter, FpsSample, GamePicture};
 +
 +    /// A viewer whose GPU speeds up with load, fed for `secs` by a peer that has `content`
 +    /// frames a second to send. Returns the frames shown per second and the longest queue.
@@ -13347,6 +13588,78 @@ index f0f5d1a..2338803 100644
 +        let (shown, longest) = watch(&mut l, 180, 144, 144, 14.0, 12.5); // 80 fps at best
 +        assert!(mean(&shown[10..]) >= 68, "{shown:?}");
 +        assert!(longest <= 30, "{longest}"); // under 400 ms, and rarely
++    }
++
++    /// Like `watch` at a steady speed, for a viewer in the game mode who asks for a smaller
++    /// picture. Returns the frames shown per second and the sizes in percent.
++    fn play(secs: usize, full_ms: impl Fn(usize) -> f64) -> (Vec<usize>, Vec<u32>) {
++        let (mut limiter, mut picture) = (FpsLimiter::default(), GamePicture::default());
++        let (mut shown, mut sizes) = (vec![], vec![]);
++        let (mut queue, mut fps, mut percent) = (0.0f64, 144, 100);
++        for sec in 0..secs {
++            let area = (percent as f64 / 100.0).powi(2);
++            let frame_ms = 1.5 + (full_ms(sec) - 1.5) * area;
++            let arrived = fps as f64;
++            let done = (queue + arrived).min(1000.0 / frame_ms);
++            let before = queue;
++            queue += arrived - done;
++            shown.push(done as usize);
++            sizes.push(percent);
++            fps = limiter.next(FpsSample {
++                cap: 144,
++                decode_fps: (1000.0 / frame_ms) as usize,
++                real_fps: arrived as usize,
++                queued: queue as usize + sec % 3,
++                waiting: queue.min(before) as usize,
++                direct: true,
++                restarted: sec == 0,
++            });
++            if let Some((size, smaller)) = picture.next(true, &limiter, 144, arrived as usize) {
++                percent = size;
++                if smaller {
++                    fps = limiter.go_on_smaller(144);
++                }
++            }
++        }
++        (shown, sizes)
++    }
++
++    #[test]
++    fn a_game_gives_up_sharpness_and_not_frames() {
++        // 80 fps at best at the full size, and 128 at three quarters of it.
++        let (shown, sizes) = play(120, |_| 12.5);
++        println!("{shown:?} {sizes:?}");
++        assert!(mean(&shown[5..20]) >= 110);
++        // Now and then it finds out whether a sharper picture works by now.
++        assert!(shown[20..].iter().all(|v| *v >= 110));
++        assert!(mean(&shown[20..]) >= 140);
++        assert!(sizes[20..].iter().filter(|v| **v != 50).count() <= 12);
++    }
++
++    #[test]
++    fn a_game_gets_its_sharpness_back() {
++        // Something else keeps the GPU busy for a while.
++        let (shown, sizes) = play(240, |s| if (60..90).contains(&s) { 10.0 } else { 5.0 });
++        assert!(sizes[..60].iter().all(|v| *v == 100), "{sizes:?}");
++        assert!(sizes[62..90].iter().all(|v| *v < 100), "{sizes:?}");
++        assert!(sizes[180..].iter().all(|v| *v == 100), "{sizes:?}");
++        assert!(mean(&shown[60..90]) >= 125, "{shown:?}");
++        assert!(shown[100..].iter().all(|v| *v >= 140), "{shown:?}");
++    }
++
++    #[test]
++    fn leaving_the_game_mode_brings_the_full_picture_back() {
++        let mut picture = GamePicture::default();
++        let busy = FpsLimiter {
++            fps: 60,
++            overloaded: true,
++            ..Default::default()
++        };
++        let mut next = |game| picture.next(game, &busy, 144, 60);
++        let asked: Vec<_> = (0..12).filter_map(|_| next(true)).collect();
++        assert_eq!(asked, [(75, true), (50, true)]);
++        assert_eq!(next(false), Some((100, false)));
++        assert_eq!(next(false), None);
 +    }
 +
 +    #[test]
@@ -13593,10 +13906,21 @@ index 57f4106..5d1ad92 100644
          }
      }
 diff --git a/src/flutter.rs b/src/flutter.rs
-index 2f4efad..20a3dcc 100644
+index 2f4efad..1f6b029 100644
 --- a/src/flutter.rs
 +++ b/src/flutter.rs
-@@ -734,6 +734,14 @@ impl InvokeUiSession for FlutterHandler {
+@@ -491,7 +491,9 @@ impl VideoRenderer {
+             return false;
+         }
+ 
+-        if info.size.0 != rgba.w || info.size.1 != rgba.h {
++        if (info.size.0 != rgba.w || info.size.1 != rgba.h)
++            && !crate::near_scale::is_picture_of((rgba.w, rgba.h), info.size)
++        {
+             log::error!(
+                 "width/height mismatch: ({},{}) != ({},{})",
+                 info.size.0,
+@@ -734,6 +736,19 @@ impl InvokeUiSession for FlutterHandler {
                      &status.codec_format.map_or(NULL, |it| it.to_string()),
                  ),
                  ("chroma", &status.chroma.map_or(NULL, |it| it.to_string())),
@@ -13607,6 +13931,11 @@ index 2f4efad..20a3dcc 100644
 +                (
 +                    "decode_ms",
 +                    &status.decode_ms.map_or(NULL, |it| it.to_string()),
++                ),
++                (
++                    "near",
++                    &serde_json::to_string(&status.near.into_iter().collect::<HashMap<_, _>>())
++                        .unwrap_or(NULL),
 +                ),
              ],
              &[],
@@ -13672,13 +14001,14 @@ index 9368589..89abb00 100644
          ("New tab", "Tab mới"),
          ("Keep terminal sessions on disconnect", "Giữ phiên terminal khi ngắt kết nối"),
 diff --git a/src/lib.rs b/src/lib.rs
-index f6e48a1..fe54493 100644
+index f6e48a1..d2335d6 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -51,6 +51,7 @@ pub mod core_main;
+@@ -51,6 +51,8 @@ pub mod core_main;
  mod custom_server;
  mod lang;
  #[cfg(not(any(target_os = "android", target_os = "ios")))]
++mod near_meter;
 +mod near_scale;
  mod port_forward;
  mod port_forward_mux;
@@ -14551,7 +14881,7 @@ index 5801dd9..6c90762 100644
              codec: VpxVideoCodecId::VP9,
              keyframe_interval,
 diff --git a/src/ui_session_interface.rs b/src/ui_session_interface.rs
-index d9146f2..b5def01 100644
+index d9146f2..7fdef37 100644
 --- a/src/ui_session_interface.rs
 +++ b/src/ui_session_interface.rs
 @@ -497,14 +497,6 @@ impl<T: InvokeUiSession> Session<T> {
@@ -14569,6 +14899,44 @@ index d9146f2..b5def01 100644
      }
  
      pub fn save_trackpad_speed(&self, trackpad_speed: i32) {
+@@ -645,7 +637,24 @@ impl<T: InvokeUiSession> Session<T> {
+         if k.eq("remote_dir") {
+             v = lc.get_all_remote_dir(v);
+         }
++        let game = (k == crate::client::MODE_OPTION).then_some(v == crate::client::GAME_MODE);
+         lc.set_option(k, v);
++        drop(lc);
++        if let Some(game) = game {
++            let mut misc = Misc::new();
++            misc.set_option(OptionMessage {
++                near_game: if game {
++                    option_message::BoolOption::Yes
++                } else {
++                    option_message::BoolOption::No
++                }
++                .into(),
++                ..Default::default()
++            });
++            let mut msg = Message::new();
++            msg.set_misc(misc);
++            self.send(Data::Message(msg));
++        }
+     }
+ 
+     #[inline]
+@@ -1931,6 +1940,12 @@ impl<T: InvokeUiSession> Interface for Session<T> {
+             self.update_quality_status(QualityStatus {
+                 delay: Some(t.last_delay as _),
+                 target_bitrate: Some(t.target_bitrate as _),
++                near: vec![
++                    ("sent_fps", t.near_sent_fps),
++                    ("asked_fps", t.near_asked_fps),
++                    ("encode", t.near_encode),
++                    ("deliver", t.near_deliver),
++                ],
+                 ..Default::default()
+             });
+             handle_test_delay(t, peer).await;
 diff --git a/src/update_metadata.rs b/src/update_metadata.rs
 index 7dd275f..e13d1f3 100644
 --- a/src/update_metadata.rs
